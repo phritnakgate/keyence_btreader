@@ -25,19 +25,16 @@ import com.google.android.material.datepicker.MaterialDatePicker
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
-import org.bkkz.keyence_btreader.presentation.ScannerService
 import java.io.File
 
 class LogScreenActivity : AppCompatActivity() {
-
     private lateinit var imgBack: ImageView
     private lateinit var clearLogBtn: Button
     private lateinit var recyclerLog: RecyclerView
     private lateinit var edtSearch: EditText
-    private lateinit var imgBtnSearchDate : ImageButton
-    private lateinit var btnClearFilter : Button
+    private lateinit var imgBtnSearchDate: ImageButton
+    private lateinit var btnClearFilter: Button
     private lateinit var exportCsvBtn: Button
-
 
     private lateinit var adapter: LogAdapter
     private lateinit var viewModel: LogScreenViewModel
@@ -59,7 +56,7 @@ class LogScreenActivity : AppCompatActivity() {
         }
     }
 
-    private fun findView(){
+    private fun findView() {
         imgBack = findViewById(R.id.imgview_log_back)
         clearLogBtn = findViewById(R.id.btn_log_clear)
         recyclerLog = findViewById(R.id.recyclerview_log)
@@ -68,17 +65,17 @@ class LogScreenActivity : AppCompatActivity() {
         btnClearFilter = findViewById(R.id.btn_filter_clear)
         exportCsvBtn = findViewById(R.id.btn_log_export)
     }
-    private fun setupData(){
+
+    private fun setupData() {
         val dao = AppDatabase.getDatabase(this).barcodeDao()
-        val factory = object : ViewModelProvider.Factory {
-            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                return LogScreenViewModel(dao) as T
+        val factory =
+            object : ViewModelProvider.Factory {
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = LogScreenViewModel(dao) as T
             }
-        }
         viewModel = ViewModelProvider(this, factory)[LogScreenViewModel::class.java]
     }
 
-    private fun setupView(){
+    private fun setupView() {
         adapter = LogAdapter()
         recyclerLog.layoutManager = LinearLayoutManager(this@LogScreenActivity)
         recyclerLog.adapter = adapter
@@ -95,26 +92,26 @@ class LogScreenActivity : AppCompatActivity() {
             }
         }
     }
-    private fun setupEvents(){
+
+    private fun setupEvents() {
         imgBack.setOnClickListener {
             finish()
         }
         clearLogBtn.setOnClickListener {
-            AlertDialog.Builder(this)
+            AlertDialog
+                .Builder(this)
                 .setTitle(getString(R.string.alert_del_log_title))
                 .setMessage(getString(R.string.alert_del_log_desc))
                 .setPositiveButton(getString(R.string.confirm)) { dialog, _ ->
                     viewModel.clearAllLogs()
                     dialog.dismiss()
-                }
-                .setNegativeButton(getString(R.string.cancel)) { dialog, _ ->
+                }.setNegativeButton(getString(R.string.cancel)) { dialog, _ ->
                     dialog.dismiss()
-                }
-                .setCancelable(false)
+                }.setCancelable(false)
                 .show()
         }
         edtSearch.doOnTextChanged { text, _, _, _ ->
-            val query = if(text.isNullOrEmpty()) "" else text.toString()
+            val query = if (text.isNullOrEmpty()) "" else text.toString()
             viewModel.onSearchQueryChanged(query)
         }
         imgBtnSearchDate.setOnClickListener {
@@ -136,16 +133,17 @@ class LogScreenActivity : AppCompatActivity() {
                     } else {
                         Toast.makeText(this@LogScreenActivity, "No data in past 30 days!", Toast.LENGTH_SHORT).show()
                     }
-
                 }
             }
         }
     }
 
     private fun showDateRangePicker(onDateSelected: (Long, Long) -> Unit) {
-        val dateRangePicker = MaterialDatePicker.Builder.dateRangePicker()
-            .setTitleText("Select Dates")
-            .build()
+        val dateRangePicker =
+            MaterialDatePicker.Builder
+                .dateRangePicker()
+                .setTitleText("Select Dates")
+                .build()
 
         dateRangePicker.show(supportFragmentManager, "DateRangePicker")
 
@@ -156,11 +154,12 @@ class LogScreenActivity : AppCompatActivity() {
 
     private fun shareCsvFile(file: File) {
         try {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KeyenceLogs")
-            }
+            val contentValues =
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KeyenceLogs")
+                }
 
             val resolver = contentResolver
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
@@ -171,13 +170,13 @@ class LogScreenActivity : AppCompatActivity() {
                         inputStream.copyTo(outputStream)
                     }
                 }
-                AlertDialog.Builder(this)
+                AlertDialog
+                    .Builder(this)
                     .setTitle(getString(R.string.alert_file_log_title))
                     .setMessage(getString(R.string.alert_file_log_desc))
                     .setPositiveButton(getString(R.string.confirm)) { dialog, _ ->
                         dialog.dismiss()
-                    }
-                    .show()
+                    }.show()
             } else {
                 Toast.makeText(this, "Cannot create CSV file", Toast.LENGTH_SHORT).show()
             }

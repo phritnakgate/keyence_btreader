@@ -12,12 +12,11 @@ import java.util.Date
 import java.util.Locale
 
 class LogAdapter : ListAdapter<BarcodeLogRecord, LogAdapter.LogViewHolder>(DiffCallback) {
-
     private val dateFormat = SimpleDateFormat("dd/MM/yyyy\nHH:mm", Locale.getDefault())
 
-    inner class LogViewHolder(private val binding: LogRecyclerBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-
+    inner class LogViewHolder(
+        private val binding: LogRecyclerBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(record: BarcodeLogRecord) {
             binding.txtviewReyclerTimestamp.text = dateFormat.format(Date(record.scannedTimeStamp))
             binding.txtviewReyclerBarcode.text = record.barcode
@@ -25,24 +24,33 @@ class LogAdapter : ListAdapter<BarcodeLogRecord, LogAdapter.LogViewHolder>(DiffC
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LogViewHolder {
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): LogViewHolder {
         val binding = LogRecyclerBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return LogViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: LogViewHolder, position: Int) {
+    override fun onBindViewHolder(
+        holder: LogViewHolder,
+        position: Int,
+    ) {
         holder.bind(getItem(position))
     }
 
     companion object {
-        private val DiffCallback = object : DiffUtil.ItemCallback<BarcodeLogRecord>() {
-            override fun areItemsTheSame(oldItem: BarcodeLogRecord, newItem: BarcodeLogRecord): Boolean {
-                return oldItem.id == newItem.id
-            }
+        private val DiffCallback =
+            object : DiffUtil.ItemCallback<BarcodeLogRecord>() {
+                override fun areItemsTheSame(
+                    oldItem: BarcodeLogRecord,
+                    newItem: BarcodeLogRecord,
+                ): Boolean = oldItem.id == newItem.id
 
-            override fun areContentsTheSame(oldItem: BarcodeLogRecord, newItem: BarcodeLogRecord): Boolean {
-                return oldItem == newItem
+                override fun areContentsTheSame(
+                    oldItem: BarcodeLogRecord,
+                    newItem: BarcodeLogRecord,
+                ): Boolean = oldItem == newItem
             }
-        }
     }
 }

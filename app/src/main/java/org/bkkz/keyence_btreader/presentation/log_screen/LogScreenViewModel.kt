@@ -19,8 +19,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class LogScreenViewModel(private val dao: BarcodeLogRecordDao) : ViewModel() {
-
+class LogScreenViewModel(
+    private val dao: BarcodeLogRecordDao,
+) : ViewModel() {
     private val _state: MutableStateFlow<LogState> = MutableStateFlow(LogState())
     val state: StateFlow<LogState> = _state.asStateFlow()
 
@@ -52,7 +53,10 @@ class LogScreenViewModel(private val dao: BarcodeLogRecordDao) : ViewModel() {
         filterAndSetState()
     }
 
-    fun onDateRangeSelected(start: Long?, end: Long?) {
+    fun onDateRangeSelected(
+        start: Long?,
+        end: Long?,
+    ) {
         _state.update { it.copy(searchStartDate = start, searchEndDate = end) }
         filterAndSetState()
     }
@@ -63,28 +67,41 @@ class LogScreenViewModel(private val dao: BarcodeLogRecordDao) : ViewModel() {
         val start = currentState.searchStartDate
         val end = currentState.searchEndDate
 
-        val filtered = logRecords.filter { record ->
-            val matchesQuery = if (query.isBlank()) true
-            else record.barcode.contains(query, ignoreCase = true)
+        val filtered =
+            logRecords.filter { record ->
+                val matchesQuery =
+                    if (query.isBlank()) {
+                        true
+                    } else {
+                        record.barcode.contains(query, ignoreCase = true)
+                    }
 
-            val matchesDate = if (start != null && end != null) {
-                record.scannedTimeStamp in start..(end + 86399999L)
-            } else true
+                val matchesDate =
+                    if (start != null && end != null) {
+                        record.scannedTimeStamp in start..(end + 86399999L)
+                    } else {
+                        true
+                    }
 
-            matchesQuery && matchesDate
-        }
+                matchesQuery && matchesDate
+            }
 
         _state.update { it.copy(filteredLogRecords = filtered) }
     }
 
-    suspend fun generateCsvFile(directory: File, startDate: Long, endDate: Long): File? {
+    suspend fun generateCsvFile(
+        directory: File,
+        startDate: Long,
+        endDate: Long,
+    ): File? {
         return withContext(Dispatchers.IO) {
             try {
-                val records: List<BarcodeLogRecord> = if(startDate == endDate){
-                    dao.getRecordsForCsv(startDate, endDate + 86399999L)
-                }else{
-                    dao.getRecordsForCsv(startDate, endDate)
-                }
+                val records: List<BarcodeLogRecord> =
+                    if (startDate == endDate) {
+                        dao.getRecordsForCsv(startDate, endDate + 86399999L)
+                    } else {
+                        dao.getRecordsForCsv(startDate, endDate)
+                    }
 
                 if (records.isEmpty()) {
                     return@withContext null
@@ -98,14 +115,16 @@ class LogScreenViewModel(private val dao: BarcodeLogRecordDao) : ViewModel() {
                 FileWriter(file).use { writer ->
                     writer.append('\ufeff')
                     writer.append("Keyence Scanned Log\n")
-                    writer.append("From: ${dateHeaderFormat.format(Date(startDate))} - ${
-                        dateHeaderFormat.format(
-                            Date(endDate)
-                        )
-                    }\n")
+                    writer.append(
+                        "From: ${dateHeaderFormat.format(Date(startDate))} - ${
+                            dateHeaderFormat.format(
+                                Date(endDate),
+                            )
+                        }\n",
+                    )
                     writer.append("Status Description: \n")
                     writer.append("Status Code,Description\n")
-                    for(logType in BarcodeLogType.entries){
+                    for (logType in BarcodeLogType.entries) {
                         writer.append("${logType.logCode},${logType.logDesc}\n")
                     }
                     writer.append("\n")
@@ -113,16 +132,16 @@ class LogScreenViewModel(private val dao: BarcodeLogRecordDao) : ViewModel() {
 
                     for (record in records) {
                         val scanDate = format.format(Date(record.scannedTimeStamp))
-                        val gatewayDate = if (record.reachedGatewayTimestamp != null && record.reachedGatewayTimestamp!! > 0) {
-                            format.format(Date(record.reachedGatewayTimestamp!!))
-                        } else {
-                            "N/A"
-                        }
+                        val gatewayDate =
+                            if (record.reachedGatewayTimestamp != null && record.reachedGatewayTimestamp!! > 0) {
+                                format.format(Date(record.reachedGatewayTimestamp!!))
+                            } else {
+                                "N/A"
+                            }
                         writer.append("${record.barcode},${record.status},$scanDate,$gatewayDate\n")
                     }
                 }
                 file
-
             } catch (e: Exception) {
                 e.printStackTrace()
                 null

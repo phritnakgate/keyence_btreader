@@ -31,14 +31,15 @@ import org.bkkz.keyence_btreader.utils.BluetoothStatus
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
-class ScannerService : Service(), ScanManager.DataListener {
-
+class ScannerService :
+    Service(),
+    ScanManager.DataListener {
     private lateinit var db: AppDatabase
     private lateinit var barcodeDao: BarcodeLogRecordDao
 
     // Keyence ScanManager
     private lateinit var scanManager: ScanManager
-    private val CHANNEL_ID = "ScannerServiceChannel"
+    private val channelId = "ScannerServiceChannel"
 
     // --- BLE Connection Variables ---
     private var bluetoothGatt: BluetoothGatt? = null
@@ -46,10 +47,10 @@ class ScannerService : Service(), ScanManager.DataListener {
     private var txCharacteristic: BluetoothGattCharacteristic? = null
 
     // Define same UUIDs with ESP32 BLE UART
-    private val SERVICE_UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val RX_CHAR_UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val TX_CHAR_UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
+    private val serviceUuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
+    private val rxCharUuid = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
+    private val txCharUuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+    private val cccdUuid = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
 
     // For testing purpose
     companion object {
@@ -64,18 +65,20 @@ class ScannerService : Service(), ScanManager.DataListener {
 
         createNotificationChannel()
 
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Scanner App Working")
-            .setContentText("Listening for Barcodes (BLE Mode)")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .build()
+        val notification: Notification =
+            NotificationCompat
+                .Builder(this, channelId)
+                .setContentTitle("Scanner App Working")
+                .setContentText("Listening for Barcodes (BLE Mode)")
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .build()
 
         startForeground(
             1,
             notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        if(!IS_APP_ON_EMULATOR){
+        if (!IS_APP_ON_EMULATOR) {
             setupScanner()
         }
 
@@ -87,7 +90,11 @@ class ScannerService : Service(), ScanManager.DataListener {
         scanManager.addDataListener(this)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         if (intent?.action == "ACTION_CONNECT_ESP") {
             val macAddress = intent.getStringExtra("EXTRA_MAC_ADDRESS")
             if (macAddress != null) {
@@ -114,64 +121,72 @@ class ScannerService : Service(), ScanManager.DataListener {
         }
     }
 
-    private val gattCallback = object : BluetoothGattCallback() {
-        @SuppressLint("MissingPermission")
-        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothProfile.STATE_CONNECTED) {
-                Log.i("BLE", "Connected to GATT server (${gatt.device.name}).")
-                broadcastBtStatus(BluetoothStatus.CONNECTION_SUCCESS, gatt.device.name)
-                gatt.discoverServices()
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                Log.i("BLE", "Disconnected from GATT server.")
-                broadcastBtStatus(BluetoothStatus.DISCONNECT)
-                rxCharacteristic = null
+    private val gattCallback =
+        object : BluetoothGattCallback() {
+            @SuppressLint("MissingPermission")
+            override fun onConnectionStateChange(
+                gatt: BluetoothGatt,
+                status: Int,
+                newState: Int,
+            ) {
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    Log.i("BLE", "Connected to GATT server (${gatt.device.name}).")
+                    broadcastBtStatus(BluetoothStatus.CONNECTION_SUCCESS, gatt.device.name)
+                    gatt.discoverServices()
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    Log.i("BLE", "Disconnected from GATT server.")
+                    broadcastBtStatus(BluetoothStatus.DISCONNECT)
+                    rxCharacteristic = null
+                }
             }
-        }
 
-        @SuppressLint("MissingPermission")
-        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                val service = gatt.getService(SERVICE_UUID)
-                if (service != null) {
-                    rxCharacteristic = service.getCharacteristic(RX_CHAR_UUID)
-                    txCharacteristic = service.getCharacteristic(TX_CHAR_UUID)
+            @SuppressLint("MissingPermission")
+            override fun onServicesDiscovered(
+                gatt: BluetoothGatt,
+                status: Int,
+            ) {
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    val service = gatt.getService(serviceUuid)
+                    if (service != null) {
+                        rxCharacteristic = service.getCharacteristic(rxCharUuid)
+                        txCharacteristic = service.getCharacteristic(txCharUuid)
 
-                    if (txCharacteristic != null) {
-                        gatt.setCharacteristicNotification(txCharacteristic, true)
-                        val descriptor = txCharacteristic!!.getDescriptor(CCCD_UUID)
-                        if (descriptor != null) {
-                            gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                        if (txCharacteristic != null) {
+                            gatt.setCharacteristicNotification(txCharacteristic, true)
+                            val descriptor = txCharacteristic!!.getDescriptor(cccdUuid)
+                            if (descriptor != null) {
+                                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                            }
                         }
+                        Log.i("BLE", "UART TX RX Characteristic Found!")
+                        gatt.requestMtu(256)
+                    } else {
+                        Log.e("BLE", "UART Service NOT Found on device!")
+                        broadcastBtStatus(BluetoothStatus.SERVICE_MISMATCH)
                     }
-                    Log.i("BLE", "UART TX RX Characteristic Found!")
-                    gatt.requestMtu(256)
-                } else {
-                    Log.e("BLE", "UART Service NOT Found on device!")
-                    broadcastBtStatus(BluetoothStatus.SERVICE_MISMATCH)
+                }
+            }
+
+            override fun onCharacteristicChanged(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                value: ByteArray,
+            ) {
+                if (characteristic.uuid == txCharUuid) {
+                    processAckResponse(value)
+                }
+            }
+
+            override fun onDescriptorWrite(
+                gatt: BluetoothGatt,
+                descriptor: BluetoothGattDescriptor,
+                status: Int,
+            ) {
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    Log.i("BLE", "Notification enabled")
                 }
             }
         }
-
-        override fun onCharacteristicChanged(
-            gatt: BluetoothGatt,
-            characteristic: BluetoothGattCharacteristic,
-            value: ByteArray
-        ) {
-            if (characteristic.uuid == TX_CHAR_UUID) {
-                processAckResponse(value)
-            }
-        }
-
-        override fun onDescriptorWrite(
-            gatt: BluetoothGatt,
-            descriptor: BluetoothGattDescriptor,
-            status: Int
-        ) {
-            if (status == BluetoothGatt.GATT_SUCCESS) {
-                Log.i("BLE", "Notification enabled")
-            }
-        }
-    }
 
     private fun processAckResponse(value: ByteArray) {
         val response = String(value, Charsets.UTF_8).trim()
@@ -202,7 +217,10 @@ class ScannerService : Service(), ScanManager.DataListener {
         }
     }
 
-    private fun broadcastBtStatus(status: BluetoothStatus, deviceName: String? = null) {
+    private fun broadcastBtStatus(
+        status: BluetoothStatus,
+        deviceName: String? = null,
+    ) {
         val intent = Intent("ACTION_BT_STATUS")
         intent.putExtra("EXTRA_STATUS", status)
         intent.putExtra("EXTRA_DEVICE_NAME", deviceName)
@@ -213,22 +231,22 @@ class ScannerService : Service(), ScanManager.DataListener {
     override fun onDataReceived(p0: DecodeResult?) {
         val data = p0?.data ?: ""
         Log.i("ScannerService", "Read: $data")
-        if(data.isNotEmpty()){
+        if (data.isNotEmpty()) {
             val intent = Intent("ACTION_BARCODE_SCANNED")
             intent.putExtra("EXTRA_BARCODE_DATA", data)
             intent.setPackage(packageName)
             sendBroadcast(intent)
 
             CoroutineScope(Dispatchers.IO).launch {
-                val newRecord = BarcodeLogRecord(
-                    barcode = data,
-                    status = 0,
-                    scannedTimeStamp = System.currentTimeMillis()
-                )
+                val newRecord =
+                    BarcodeLogRecord(
+                        barcode = data,
+                        status = 0,
+                        scannedTimeStamp = System.currentTimeMillis(),
+                    )
                 barcodeDao.insertLogRecord(newRecord)
             }
         }
-
     }
 
     @SuppressLint("MissingPermission")
@@ -300,19 +318,19 @@ class ScannerService : Service(), ScanManager.DataListener {
         try {
             bluetoothGatt?.disconnect()
             bluetoothGatt?.close()
-        } catch (_: Exception) { }
+        } catch (_: Exception) {
+        }
     }
 
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
+    override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createNotificationChannel() {
-        val serviceChannel = NotificationChannel(
-            CHANNEL_ID,
-            "Scanner Service Background",
-            NotificationManager.IMPORTANCE_LOW
-        )
+        val serviceChannel =
+            NotificationChannel(
+                channelId,
+                "Scanner Service Background",
+                NotificationManager.IMPORTANCE_LOW,
+            )
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(serviceChannel)
     }

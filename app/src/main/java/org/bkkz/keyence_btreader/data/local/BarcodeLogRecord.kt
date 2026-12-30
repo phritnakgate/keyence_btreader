@@ -9,5 +9,5 @@ data class BarcodeLogRecord(
     val barcode: String,
     var status: Short,
     val scannedTimeStamp: Long,
-    var reachedGatewayTimestamp: Long? = null
+    var reachedGatewayTimestamp: Long? = null,
 )

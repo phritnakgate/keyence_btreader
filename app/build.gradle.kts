@@ -1,14 +1,16 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.ktlint)
     id("com.google.devtools.ksp")
 }
 
 android {
     namespace = "org.bkkz.keyence_btreader"
     compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
+        version =
+            release(36) {
+                minorApiLevel = 1
+            }
     }
 
     defaultConfig {
@@ -26,7 +28,7 @@ android {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -47,15 +49,15 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
 
-    //Keyence SDK
+    // Keyence SDK
     implementation(files("libs/keyence_sdk.jar"))
 
-    //ROOM DB
+    // ROOM DB
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.ktx)
 
-    //ViewModel
+    // ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
