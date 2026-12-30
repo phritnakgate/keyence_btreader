@@ -1,19 +1,12 @@
 package org.bkkz.keyence_btreader.presentation
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.bluetooth.BluetoothGatt
-import android.bluetooth.BluetoothGattCallback
-import android.bluetooth.BluetoothGattCharacteristic
-import android.bluetooth.BluetoothGattDescriptor
-import android.bluetooth.BluetoothManager
-import android.bluetooth.BluetoothProfile
-import android.bluetooth.BluetoothStatusCodes
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.sqlite.SQLiteException
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -21,36 +14,35 @@ import com.keyence.autoid.sdk.scan.DecodeResult
 import com.keyence.autoid.sdk.scan.ScanManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
 import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
-import org.bkkz.keyence_btreader.data.local.BarcodeLogRecordDao
+import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
+import org.bkkz.keyence_btreader.data.transport.SendResult
+import org.bkkz.keyence_btreader.data.transport.TransportEvent
+import org.bkkz.keyence_btreader.data.transport.TransportState
+import org.bkkz.keyence_btreader.data.transport.ble.BleTransport
 import org.bkkz.keyence_btreader.utils.BluetoothStatus
-import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 class ScannerService :
     Service(),
     ScanManager.DataListener {
-    private lateinit var db: AppDatabase
-    private lateinit var barcodeDao: BarcodeLogRecordDao
+    private lateinit var repository: BarcodeRepository
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var transport: BarcodeTransport? = null
+    private var session: Job? = null
 
     // Keyence ScanManager
     private lateinit var scanManager: ScanManager
     private val channelId = "ScannerServiceChannel"
-
-    // --- BLE Connection Variables ---
-    private var bluetoothGatt: BluetoothGatt? = null
-    private var rxCharacteristic: BluetoothGattCharacteristic? = null
-    private var txCharacteristic: BluetoothGattCharacteristic? = null
-
-    // Define same UUIDs with ESP32 BLE UART
-    private val serviceUuid = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val rxCharUuid = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val txCharUuid = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
-    private val cccdUuid = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
 
     // For testing purpose
     companion object {
@@ -60,8 +52,7 @@ class ScannerService :
     override fun onCreate() {
         super.onCreate()
 
-        db = AppDatabase.getDatabase(this)
-        barcodeDao = db.barcodeDao()
+        repository = BarcodeRepository(AppDatabase.getDatabase(this).barcodeDao())
 
         createNotificationChannel()
 
@@ -104,117 +95,57 @@ class ScannerService :
         return START_STICKY
     }
 
-    @SuppressLint("MissingPermission")
     private fun connectToDevice(macAddress: String) {
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                bluetoothGatt?.close()
-                val bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
-                val device = bluetoothManager.adapter?.getRemoteDevice(macAddress)
-                bluetoothGatt = device?.connectGatt(this@ScannerService, false, gattCallback)
+        session?.cancel()
+        transport?.disconnect()
+        val next: BarcodeTransport = BleTransport(this, macAddress)
+        transport = next
+        session =
+            serviceScope.launch {
+                next.connect()
+                launch {
+                    next.state.collect { state ->
+                        when (state) {
+                            TransportState.Connecting -> {
+                                Log.d("ScannerService", "Connecting to ESP")
+                            }
 
-                Log.i("BLE", "Connecting to GATT Server: $macAddress")
-            } catch (e: Exception) {
-                Log.e("BLE", "Connection Initiation Failed", e)
-                broadcastBtStatus(BluetoothStatus.CONNECTION_FAILED)
-            }
-        }
-    }
+                            TransportState.Disconnected -> {
+                                broadcastBtStatus(BluetoothStatus.DISCONNECT)
+                            }
 
-    private val gattCallback =
-        object : BluetoothGattCallback() {
-            @SuppressLint("MissingPermission")
-            override fun onConnectionStateChange(
-                gatt: BluetoothGatt,
-                status: Int,
-                newState: Int,
-            ) {
-                if (newState == BluetoothProfile.STATE_CONNECTED) {
-                    Log.i("BLE", "Connected to GATT server (${gatt.device.name}).")
-                    broadcastBtStatus(BluetoothStatus.CONNECTION_SUCCESS, gatt.device.name)
-                    gatt.discoverServices()
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    Log.i("BLE", "Disconnected from GATT server.")
-                    broadcastBtStatus(BluetoothStatus.DISCONNECT)
-                    rxCharacteristic = null
-                }
-            }
+                            is TransportState.Connected -> {
+                                broadcastBtStatus(BluetoothStatus.CONNECTION_SUCCESS, state.deviceName)
+                            }
 
-            @SuppressLint("MissingPermission")
-            override fun onServicesDiscovered(
-                gatt: BluetoothGatt,
-                status: Int,
-            ) {
-                if (status == BluetoothGatt.GATT_SUCCESS) {
-                    val service = gatt.getService(serviceUuid)
-                    if (service != null) {
-                        rxCharacteristic = service.getCharacteristic(rxCharUuid)
-                        txCharacteristic = service.getCharacteristic(txCharUuid)
-
-                        if (txCharacteristic != null) {
-                            gatt.setCharacteristicNotification(txCharacteristic, true)
-                            val descriptor = txCharacteristic!!.getDescriptor(cccdUuid)
-                            if (descriptor != null) {
-                                gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                            is TransportState.Error -> {
+                                val status =
+                                    if (state.message == BleTransport.UART_MISMATCH) {
+                                        BluetoothStatus.SERVICE_MISMATCH
+                                    } else {
+                                        BluetoothStatus.CONNECTION_FAILED
+                                    }
+                                broadcastBtStatus(status)
                             }
                         }
-                        Log.i("BLE", "UART TX RX Characteristic Found!")
-                        gatt.requestMtu(256)
-                    } else {
-                        Log.e("BLE", "UART Service NOT Found on device!")
-                        broadcastBtStatus(BluetoothStatus.SERVICE_MISMATCH)
                     }
                 }
-            }
+                next.events.collect { event ->
+                    when (event) {
+                        is TransportEvent.Acknowledged -> {
+                            try {
+                                repository.acknowledge(event.recordId)
+                            } catch (error: SQLiteException) {
+                                Log.e("ScannerService", "Cannot save ACK", error)
+                            }
+                        }
 
-            override fun onCharacteristicChanged(
-                gatt: BluetoothGatt,
-                characteristic: BluetoothGattCharacteristic,
-                value: ByteArray,
-            ) {
-                if (characteristic.uuid == txCharUuid) {
-                    processAckResponse(value)
-                }
-            }
-
-            override fun onDescriptorWrite(
-                gatt: BluetoothGatt,
-                descriptor: BluetoothGattDescriptor,
-                status: Int,
-            ) {
-                if (status == BluetoothGatt.GATT_SUCCESS) {
-                    Log.i("BLE", "Notification enabled")
-                }
-            }
-        }
-
-    private fun processAckResponse(value: ByteArray) {
-        val response = String(value, Charsets.UTF_8).trim()
-        Log.i("BLE_RECV", "Received from ESP32: $response")
-
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                if (response.startsWith("ACK:")) {
-                    val idStr = response.substringAfter("ACK:")
-                    val recordId = idStr.toIntOrNull()
-
-                    if (recordId != null) {
-                        val record = barcodeDao.getRecordById(recordId)
-                        if (record.status.toInt() != 2) {
-                            record.status = 2
-                            record.reachedGatewayTimestamp = System.currentTimeMillis()
-                            barcodeDao.updateLogRecord(record)
-
-                            Log.i("DB_UPDATE", "Record ID $recordId status updated to 2 (Reached Gateway)")
+                        is TransportEvent.Failed -> {
+                            Log.w("ScannerService", event.reason)
                         }
                     }
-                } else if (response.startsWith("FAIL:")) {
-                    Log.w("BLE_RECV", "Gateway rejected or LoRa failed for: $response")
                 }
-            } catch (e: Exception) {
-                Log.e("BLE_RECV", "Error parsing response", e)
             }
-        }
     }
 
     private fun broadcastBtStatus(
@@ -237,71 +168,45 @@ class ScannerService :
             intent.setPackage(packageName)
             sendBroadcast(intent)
 
-            CoroutineScope(Dispatchers.IO).launch {
-                val newRecord =
-                    BarcodeLogRecord(
-                        barcode = data,
-                        status = 0,
-                        scannedTimeStamp = System.currentTimeMillis(),
-                    )
-                barcodeDao.insertLogRecord(newRecord)
+            serviceScope.launch {
+                if (data.isNotBlank()) repository.saveBarcode(data)
             }
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun sendDataToESP32(record: BarcodeLogRecord) {
-        val char = rxCharacteristic
-        val gatt = bluetoothGatt
-
+    private suspend fun sendDataToESP32(
+        link: BarcodeTransport,
+        record: BarcodeLogRecord,
+    ) {
         if (IS_APP_ON_EMULATOR) {
-            record.status = 1
-            barcodeDao.updateLogRecord(record)
+            repository.markAsSent(record.id)
             delay(2500.milliseconds)
-            val mockAckMessage = "ACK:${record.id}".toByteArray(Charsets.UTF_8)
-            processAckResponse(mockAckMessage)
+            repository.acknowledge(record.id)
             return
         }
 
-        if (gatt != null && char != null) {
-            val message = "${record.id}:${record.barcode}\n"
-            val payload = message.toByteArray(Charsets.UTF_8)
-            val writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            val success =
-                gatt.writeCharacteristic(char, payload, writeType) == BluetoothStatusCodes.SUCCESS
-
-            if (success) {
-                record.status = 1
-                barcodeDao.updateLogRecord(record)
-                Log.i("BLE", "Sent to ESP32: ${record.barcode}")
-            } else {
-                Log.e("BLE", "Failed to write characteristic")
-                broadcastBtStatus(BluetoothStatus.FAILED_TO_SEND_DATA)
-            }
-        } else {
-            Log.w("BLE", "Cannot send, GATT or Characteristic not ready")
-            broadcastBtStatus(BluetoothStatus.DISCONNECT)
+        when (link.send(record.id, record.barcode)) {
+            SendResult.AwaitingAck -> repository.markAsSent(record.id)
+            SendResult.Confirmed -> repository.acknowledge(record.id)
+            is SendResult.Failed -> broadcastBtStatus(BluetoothStatus.FAILED_TO_SEND_DATA)
+            SendResult.Unavailable, SendResult.Unknown -> Unit
         }
     }
 
-    private var isSending = false
-
     private fun startQueueWorker() {
-        CoroutineScope(Dispatchers.IO).launch {
-            while (true) {
-                if (bluetoothGatt != null && rxCharacteristic != null && !isSending) {
-                    val pendingList = barcodeDao.getPendingRecords()
-
-                    if (pendingList.isNotEmpty()) {
-                        isSending = true
-                        for (record in pendingList) {
-                            if (bluetoothGatt == null || rxCharacteristic == null) break
-                            if (record.status.toInt() < 2) {
-                                sendDataToESP32(record)
-                                delay(3000.milliseconds)
-                            }
+        serviceScope.launch {
+            while (isActive) {
+                val link = transport
+                if (link != null && link.state.value is TransportState.Connected) {
+                    try {
+                        for (item in repository.getPendingRecords()) {
+                            val record = repository.getPendingRecord(item.id) ?: continue
+                            if (transport !== link || link.state.value !is TransportState.Connected) break
+                            sendDataToESP32(link, record)
+                            delay(3000.milliseconds)
                         }
-                        isSending = false
+                    } catch (error: SQLiteException) {
+                        Log.e("ScannerService", "Queue database operation failed", error)
                     }
                 }
                 delay(1000.milliseconds)
@@ -310,16 +215,13 @@ class ScannerService :
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        scanManager.removeDataListener(this)
-        scanManager.releaseScanManager()
-
-        @SuppressLint("MissingPermission")
-        try {
-            bluetoothGatt?.disconnect()
-            bluetoothGatt?.close()
-        } catch (_: Exception) {
+        serviceScope.cancel()
+        transport?.disconnect()
+        if (::scanManager.isInitialized) {
+            scanManager.removeDataListener(this)
+            scanManager.releaseScanManager()
         }
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
