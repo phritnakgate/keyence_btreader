@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.database.sqlite.SQLiteException
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -18,17 +17,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
-import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
 import org.bkkz.keyence_btreader.data.transport.SendResult
-import org.bkkz.keyence_btreader.data.transport.TransportEvent
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.BleTransport
+import org.bkkz.keyence_btreader.service.BarcodeQueueProcessor
 import org.bkkz.keyence_btreader.utils.BluetoothStatus
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -72,8 +69,6 @@ class ScannerService :
         if (!IS_APP_ON_EMULATOR) {
             setupScanner()
         }
-
-        startQueueWorker()
     }
 
     private fun setupScanner() {
@@ -130,21 +125,16 @@ class ScannerService :
                         }
                     }
                 }
-                next.events.collect { event ->
-                    when (event) {
-                        is TransportEvent.Acknowledged -> {
-                            try {
-                                repository.acknowledge(event.recordId)
-                            } catch (error: SQLiteException) {
-                                Log.e("ScannerService", "Cannot save ACK", error)
-                            }
-                        }
-
-                        is TransportEvent.Failed -> {
-                            Log.w("ScannerService", event.reason)
-                        }
-                    }
-                }
+                BarcodeQueueProcessor(
+                    repository = repository,
+                    transport = if (IS_APP_ON_EMULATOR) emulatorLink(next) else next,
+                    onSendFailed = { reason ->
+                        Log.w("ScannerService", reason)
+                        broadcastBtStatus(BluetoothStatus.FAILED_TO_SEND_DATA)
+                    },
+                    onDeliveryFailed = { reason -> Log.w("ScannerService", reason) },
+                    onError = { error -> Log.e("ScannerService", "Queue operation failed", error) },
+                ).run()
             }
     }
 
@@ -174,45 +164,18 @@ class ScannerService :
         }
     }
 
-    private suspend fun sendDataToESP32(
-        link: BarcodeTransport,
-        record: BarcodeLogRecord,
-    ) {
-        if (IS_APP_ON_EMULATOR) {
-            repository.markAsSent(record.id)
-            delay(2500.milliseconds)
-            repository.acknowledge(record.id)
-            return
-        }
-
-        when (link.send(record.id, record.barcode)) {
-            SendResult.AwaitingAck -> repository.markAsSent(record.id)
-            SendResult.Confirmed -> repository.acknowledge(record.id)
-            is SendResult.Failed -> broadcastBtStatus(BluetoothStatus.FAILED_TO_SEND_DATA)
-            SendResult.Unavailable, SendResult.Unknown -> Unit
-        }
-    }
-
-    private fun startQueueWorker() {
-        serviceScope.launch {
-            while (isActive) {
-                val link = transport
-                if (link != null && link.state.value is TransportState.Connected) {
-                    try {
-                        for (item in repository.getPendingRecords()) {
-                            val record = repository.getPendingRecord(item.id) ?: continue
-                            if (transport !== link || link.state.value !is TransportState.Connected) break
-                            sendDataToESP32(link, record)
-                            delay(3000.milliseconds)
-                        }
-                    } catch (error: SQLiteException) {
-                        Log.e("ScannerService", "Queue database operation failed", error)
-                    }
-                }
-                delay(1000.milliseconds)
+    // Keep the legacy emulator delay out of the production queue until Manual Mode replaces it.
+    private fun emulatorLink(link: BarcodeTransport): BarcodeTransport =
+        object : BarcodeTransport by link {
+            override suspend fun send(
+                recordId: Int,
+                barcode: String,
+            ): SendResult {
+                repository.markAsSent(recordId)
+                delay(2500.milliseconds)
+                return SendResult.Confirmed
             }
         }
-    }
 
     override fun onDestroy() {
         serviceScope.cancel()
