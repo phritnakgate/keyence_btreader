@@ -9,9 +9,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
-import org.bkkz.keyence_btreader.data.local.BarcodeLogRecordDao
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.data.repository.MemoryDao
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
 import org.bkkz.keyence_btreader.data.transport.SendResult
 import org.bkkz.keyence_btreader.data.transport.TransportEvent
@@ -23,7 +22,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BarcodeQueueProcessorTest {
-    private val dao = MemoryDao()
+    private val dao = MemoryDao().apply { add(1) }
     private val link = TestLink()
     private val failures = mutableListOf<String>()
     private val errors = mutableListOf<Exception>()
@@ -156,63 +155,5 @@ class BarcodeQueueProcessorTest {
             }
             return result
         }
-    }
-
-    private class MemoryDao : BarcodeLogRecordDao {
-        private val rows = mutableMapOf<Int, BarcodeLogRecord>()
-        var failNextRead = false
-
-        init {
-            add(1)
-        }
-
-        fun add(id: Int) {
-            rows[id] = BarcodeLogRecord(id, "00$id", 0, 0L)
-        }
-
-        fun status(id: Int) = rows.getValue(id).status.toInt()
-
-        override suspend fun getPendingRecords(): List<BarcodeLogRecord> {
-            if (failNextRead) {
-                failNextRead = false
-                error("read failed")
-            }
-            return rows.values.filter { it.status < 2 }.map { it.copy() }
-        }
-
-        override suspend fun getPendingRecordById(id: Int) = rows[id]?.takeIf { it.status < 2 }
-
-        override suspend fun markAsSent(id: Int): Int {
-            if (status(id) != 0) return 0
-            rows.getValue(id).status = 1
-            return 1
-        }
-
-        override suspend fun markAsAcknowledged(
-            id: Int,
-            timestamp: Long,
-        ): Int {
-            val row = getPendingRecordById(id) ?: return 0
-            row.status = 2
-            row.reachedGatewayTimestamp = timestamp
-            return 1
-        }
-
-        override suspend fun insertLogRecord(record: BarcodeLogRecord) = error("unused")
-
-        override suspend fun updateLogRecord(record: BarcodeLogRecord) = error("unused")
-
-        override suspend fun getRecordById(id: Int) = error("unused")
-
-        override fun observePendingCount() = error("unused")
-
-        override fun getAllLogs() = error("unused")
-
-        override suspend fun getRecordsForCsv(
-            startDate: Long,
-            endDate: Long,
-        ) = error("unused")
-
-        override suspend fun clearAllLogs() = error("unused")
     }
 }
