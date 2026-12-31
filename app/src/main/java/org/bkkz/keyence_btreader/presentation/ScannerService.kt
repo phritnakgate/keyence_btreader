@@ -1,9 +1,11 @@
 package org.bkkz.keyence_btreader.presentation
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.database.sqlite.SQLiteException
@@ -12,6 +14,7 @@ import android.os.IBinder
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +50,7 @@ class ScannerService : Service() {
     private var transport: BarcodeTransport? = null
     private var session: Job? = null
 
+    private var foregroundReady = false
     private val channelId = "ScannerServiceChannel"
     private val scanner =
         ScannerController(
@@ -77,11 +81,18 @@ class ScannerService : Service() {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
 
-        startForeground(
-            1,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        try {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (error: SecurityException) {
+            Log.w("ScannerService", "Bluetooth access changed during startup", error)
+            stopSelf()
+            return
+        } catch (error: ForegroundServiceStartNotAllowedException) {
+            Log.w("ScannerService", "Foreground start not allowed", error)
+            stopSelf()
+            return
+        }
+        foregroundReady = true
         observeInputMode()
     }
 
@@ -123,7 +134,7 @@ class ScannerService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (!BluetoothPermission.canConnect(this)) {
+        if (!foregroundReady || !BluetoothPermission.canConnect(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -169,6 +180,26 @@ class ScannerService : Service() {
         const val ACTION_CONNECT = "ACTION_CONNECT_ESP"
         const val ACTION_DISCONNECT = "ACTION_DISCONNECT_ESP"
         const val EXTRA_MAC = "EXTRA_MAC_ADDRESS"
+
+        fun start(
+            context: Context,
+            action: String? = null,
+            mac: String? = null,
+        ) {
+            val intent = Intent(context, ScannerService::class.java).setAction(action)
+            if (mac != null) intent.putExtra(EXTRA_MAC, mac)
+            if (!BluetoothPermission.canConnect(context)) {
+                Toast.makeText(context, R.string.bt_permission_denied, Toast.LENGTH_LONG).show()
+                return
+            }
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: SecurityException) {
+                Toast.makeText(context, R.string.bt_permission_denied, Toast.LENGTH_LONG).show()
+            } catch (_: ForegroundServiceStartNotAllowedException) {
+                Toast.makeText(context, R.string.service_start_failed, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun saveScan(barcode: String) {

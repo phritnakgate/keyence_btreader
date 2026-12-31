@@ -24,6 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
@@ -33,7 +36,7 @@ import org.bkkz.keyence_btreader.databinding.ActivityMainBinding
 import org.bkkz.keyence_btreader.presentation.log_screen.LogScreenActivity
 import org.bkkz.keyence_btreader.presentation.settings.SettingsActivity
 import org.bkkz.keyence_btreader.presentation.state.MainUiState
-import org.bkkz.keyence_btreader.utils.BluetoothPermission
+import org.bkkz.keyence_btreader.utils.BluetoothAccess
 import org.bkkz.keyence_btreader.utils.InputMode
 import org.bkkz.keyence_btreader.utils.settingsDataStore
 
@@ -50,13 +53,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var currentAccess = BluetoothAccess.DENIED
+    private var askedForBluetooth = false
     private val requestBluetooth =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                startScannerService()
-            } else {
-                showPermissionMessage()
-            }
+            if (!granted) showPermissionMessage()
         }
 
     private val receiver =
@@ -85,11 +86,41 @@ class MainActivity : AppCompatActivity() {
                 viewModel.state.collect(::render)
             }
         }
-        if (BluetoothPermission.canConnect(this)) {
-            startScannerService()
-        } else if (savedInstanceState == null) {
-            requestBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        askedForBluetooth = savedInstanceState?.getBoolean("askedBluetooth") ?: false
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                val mode = viewModel.state.map { it.inputMode }.distinctUntilChanged()
+                combine(bluetoothAccess(), mode) { access, input -> access to input }
+                    .collect { (access, input) ->
+                        currentAccess = access
+                        binding.txtviewBtdevice.showBluetoothState(viewModel.state.value.transportState, access)
+                        if (input != InputMode.KEYENCE) return@collect
+                        when (access) {
+                            BluetoothAccess.DENIED -> {
+                                if (!askedForBluetooth &&
+                                    !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+                                ) {
+                                    askedForBluetooth = true
+                                    requestBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                }
+                            }
+
+                            BluetoothAccess.UNSUPPORTED -> {
+                                Unit
+                            }
+
+                            BluetoothAccess.DISABLED, BluetoothAccess.READY -> {
+                                ScannerService.start(this@MainActivity)
+                            }
+                        }
+                    }
+            }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("askedBluetooth", askedForBluetooth)
+        super.onSaveInstanceState(outState)
     }
 
     private fun setupEvents() =
@@ -141,15 +172,10 @@ class MainActivity : AppCompatActivity() {
             inputFeedback.isVisible = state.error != null || state.queued
             inputFeedback.setText(state.error ?: R.string.barcode_queued)
             inputFeedback.setTextColor(if (state.error == null) Color.rgb(24, 105, 64) else Color.rgb(164, 32, 32))
-            txtviewBtdevice.showBluetoothState(state.transportState)
+            txtviewBtdevice.showBluetoothState(state.transportState, currentAccess)
             mqttStatus.setText(if (state.mqttEnabled) R.string.mqtt_configured else R.string.mqtt_off)
             pendingCount.text = state.pendingCount?.let { getString(R.string.pending_records, it) }
         }
-
-    private fun startScannerService() {
-        if (!BluetoothPermission.canConnect(this)) return showPermissionMessage()
-        ContextCompat.startForegroundService(this, Intent(this, ScannerService::class.java))
-    }
 
     private fun showPermissionMessage() {
         Toast.makeText(this, R.string.bt_permission_denied, Toast.LENGTH_LONG).show()

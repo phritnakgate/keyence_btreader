@@ -15,7 +15,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,6 +26,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.model.MqttConfig
@@ -34,8 +34,10 @@ import org.bkkz.keyence_btreader.data.repository.SettingsRepository
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.databinding.ActivitySettingsBinding
 import org.bkkz.keyence_btreader.presentation.ScannerService
+import org.bkkz.keyence_btreader.presentation.bluetoothAccess
 import org.bkkz.keyence_btreader.presentation.settings.SettingsViewModel.SaveState
 import org.bkkz.keyence_btreader.presentation.showBluetoothState
+import org.bkkz.keyence_btreader.utils.BluetoothAccess
 import org.bkkz.keyence_btreader.utils.BluetoothPermission
 import org.bkkz.keyence_btreader.utils.MqttAuthType
 import org.bkkz.keyence_btreader.utils.settingsDataStore
@@ -54,6 +56,11 @@ class SettingsActivity : AppCompatActivity() {
         listOf(R.string.auth_none, R.string.auth_user, R.string.auth_token).map { getString(it) }.toTypedArray()
     }
 
+    private val appSettings =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (BluetoothPermission.canConnect(this)) selectDevice() else message(R.string.bt_permission_denied)
+        }
+
     private val permission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
@@ -65,13 +72,19 @@ class SettingsActivity : AppCompatActivity() {
                     .setMessage(R.string.bt_allow)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.open_settings) { _, _ ->
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+                        appSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
                     }.show()
             }
         }
     private val enableBluetooth =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) selectDevice() else message(R.string.bt_disabled)
+            if (it.resultCode == RESULT_OK &&
+                BluetoothPermission.access(this) == BluetoothAccess.READY
+            ) {
+                selectDevice()
+            } else {
+                message(R.string.bt_disabled)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +100,7 @@ class SettingsActivity : AppCompatActivity() {
         with(binding) {
             toolbar.setNavigationOnClickListener { finish() }
             selectDevice.setOnClickListener { selectDevice() }
-            disconnect.setOnClickListener { command(ScannerService.ACTION_DISCONNECT) }
+            disconnect.setOnClickListener { ScannerService.start(this@SettingsActivity, ScannerService.ACTION_DISCONNECT) }
             auth.setSimpleItems(authLabels)
             auth.setOnItemClickListener { _, _, index, _ -> authType = MqttAuthType.entries[index] }
             qos.setSimpleItems(arrayOf("0", "1", "2"))
@@ -101,12 +114,15 @@ class SettingsActivity : AppCompatActivity() {
         }
         setupLanguage()
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 launch {
-                    model.bluetooth.collect { state ->
-                        binding.btState.showBluetoothState(state)
-                        binding.disconnect.isVisible = state is TransportState.Connected || state == TransportState.Connecting
-                    }
+                    combine(model.bluetooth, bluetoothAccess()) { state, access -> state to access }
+                        .collect { (state, access) ->
+                            binding.btState.showBluetoothState(state, access)
+                            binding.selectDevice.isEnabled = access != BluetoothAccess.UNSUPPORTED
+                            binding.disconnect.isVisible = access == BluetoothAccess.READY &&
+                                (state is TransportState.Connected || state == TransportState.Connecting)
+                        }
                 }
                 launch { model.state.collect(::render) }
             }
@@ -230,6 +246,7 @@ class SettingsActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun selectDevice() {
+        if (BluetoothPermission.access(this) == BluetoothAccess.UNSUPPORTED) return message(R.string.bt_missing)
         if (!BluetoothPermission.canConnect(this)) {
             permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
             return
@@ -245,21 +262,11 @@ class SettingsActivity : AppCompatActivity() {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.select_btn)
                 .setItems(devices.map { it.second }.toTypedArray()) { _, index ->
-                    command(ScannerService.ACTION_CONNECT, devices[index].first)
+                    ScannerService.start(this, ScannerService.ACTION_CONNECT, devices[index].first)
                 }.show()
         } catch (_: SecurityException) {
             message(R.string.bt_permission_denied)
         }
-    }
-
-    private fun command(
-        action: String,
-        mac: String? = null,
-    ) {
-        if (!BluetoothPermission.canConnect(this)) return message(R.string.bt_permission_denied)
-        val intent = Intent(this, ScannerService::class.java).setAction(action)
-        if (mac != null) intent.putExtra(ScannerService.EXTRA_MAC, mac)
-        ContextCompat.startForegroundService(this, intent)
     }
 
     private fun message(id: Int) {

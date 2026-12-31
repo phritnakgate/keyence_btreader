@@ -214,7 +214,5 @@ class BarcodeQueueProcessorTest {
         ) = error("unused")
 
         override suspend fun clearAllLogs() = error("unused")
-
-        override suspend fun resetPrimaryKey() = error("unused")
     }
 }

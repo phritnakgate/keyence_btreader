@@ -4,185 +4,167 @@ import android.content.ContentValues
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.ImageView
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.doOnTextChanged
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.android.material.datepicker.MaterialDatePicker
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
-import java.io.File
+import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
+import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.databinding.ActivityLogBinding
+import java.text.DateFormat
+import java.util.Date
 
 class LogScreenActivity : AppCompatActivity() {
-    private lateinit var imgBack: ImageView
-    private lateinit var clearLogBtn: Button
-    private lateinit var recyclerLog: RecyclerView
-    private lateinit var edtSearch: EditText
-    private lateinit var imgBtnSearchDate: ImageButton
-    private lateinit var btnClearFilter: Button
-    private lateinit var exportCsvBtn: Button
-
-    private lateinit var adapter: LogAdapter
-    private lateinit var viewModel: LogScreenViewModel
+    private lateinit var binding: ActivityLogBinding
+    private val viewModel: LogScreenViewModel by viewModels {
+        viewModelFactory {
+            initializer { LogScreenViewModel(BarcodeRepository(AppDatabase.getDatabase(applicationContext).barcodeDao())) }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_log)
-
-        findView()
-        setupData()
-        setupView()
-        setupEvents()
-
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+        binding = ActivityLogBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val pad = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(pad.left, pad.top, pad.right, pad.bottom)
             insets
         }
-    }
 
-    private fun findView() {
-        imgBack = findViewById(R.id.imgview_log_back)
-        clearLogBtn = findViewById(R.id.btn_log_clear)
-        recyclerLog = findViewById(R.id.recyclerview_log)
-        edtSearch = findViewById(R.id.edttxt_search_barcode)
-        imgBtnSearchDate = findViewById(R.id.imgbtn_search_date)
-        btnClearFilter = findViewById(R.id.btn_filter_clear)
-        exportCsvBtn = findViewById(R.id.btn_log_export)
-    }
-
-    private fun setupData() {
-        val dao = AppDatabase.getDatabase(this).barcodeDao()
-        val factory =
-            object : ViewModelProvider.Factory {
-                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = LogScreenViewModel(dao) as T
+        val adapter = LogAdapter()
+        with(binding) {
+            toolbar.setNavigationOnClickListener { finish() }
+            recyclerviewLog.adapter = adapter
+            edttxtSearchBarcode.doAfterTextChanged { viewModel.onSearchQueryChanged(it.toString()) }
+            btnFilterClear.setOnClickListener {
+                edttxtSearchBarcode.text?.clear()
+                viewModel.clearFilters()
             }
-        viewModel = ViewModelProvider(this, factory)[LogScreenViewModel::class.java]
-    }
-
-    private fun setupView() {
-        adapter = LogAdapter()
-        recyclerLog.layoutManager = LinearLayoutManager(this@LogScreenActivity)
-        recyclerLog.adapter = adapter
-
+            searchDate.setOnClickListener { pickDates(false) }
+            btnLogExport.setOnClickListener { pickDates(true) }
+            btnLogClear.setOnClickListener { confirmDelete() }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val format = DateFormat.getDateInstance(DateFormat.SHORT)
                 viewModel.state.collect { state ->
+                    val top = adapter.currentList.firstOrNull()?.id
                     val records = state.filteredLogRecords
-                    adapter.submitList(records)
-                    if (records.isNotEmpty()) {
-                        recyclerLog.scrollToPosition(0)
+                    adapter.submitList(records) {
+                        if (records.isNotEmpty() && top != records.first().id) binding.recyclerviewLog.scrollToPosition(0)
                     }
+                    binding.searchDate.text =
+                        if (state.searchStartDate != null && state.searchEndDate != null) {
+                            getString(
+                                R.string.log_range,
+                                format.format(Date(state.searchStartDate)),
+                                format.format(Date(state.searchEndDate)),
+                            )
+                        } else {
+                            getString(R.string.select_dates)
+                        }
                 }
             }
         }
     }
 
-    private fun setupEvents() {
-        imgBack.setOnClickListener {
-            finish()
-        }
-        clearLogBtn.setOnClickListener {
-            AlertDialog
-                .Builder(this)
-                .setTitle(getString(R.string.alert_del_log_title))
-                .setMessage(getString(R.string.alert_del_log_desc))
-                .setPositiveButton(getString(R.string.confirm)) { dialog, _ ->
-                    viewModel.clearAllLogs()
-                    dialog.dismiss()
-                }.setNegativeButton(getString(R.string.cancel)) { dialog, _ ->
-                    dialog.dismiss()
-                }.setCancelable(false)
-                .show()
-        }
-        edtSearch.doOnTextChanged { text, _, _, _ ->
-            val query = if (text.isNullOrEmpty()) "" else text.toString()
-            viewModel.onSearchQueryChanged(query)
-        }
-        imgBtnSearchDate.setOnClickListener {
-            showDateRangePicker { start, stop ->
-                viewModel.onDateRangeSelected(start, stop)
-            }
-        }
-        btnClearFilter.setOnClickListener {
-            viewModel.clearFilters()
-        }
-        exportCsvBtn.setOnClickListener {
-            showDateRangePicker { start, end ->
+    private fun confirmDelete() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.alert_del_log_title)
+            .setMessage(R.string.alert_del_log_desc)
+            .setPositiveButton(R.string.confirm) { _, _ ->
                 lifecycleScope.launch {
-                    val directory = cacheDir
-                    val csvFile = viewModel.generateCsvFile(directory, start, end)
-                    if (csvFile != null) {
-                        shareCsvFile(csvFile)
-                        csvFile.delete()
-                    } else {
-                        Toast.makeText(this@LogScreenActivity, "No data in past 30 days!", Toast.LENGTH_SHORT).show()
+                    try {
+                        viewModel.clearAllLogs()
+                    } catch (error: android.database.sqlite.SQLiteException) {
+                        Log.e("LogScreen", "Delete failed", error)
+                        message(R.string.delete_failed)
                     }
                 }
-            }
-        }
+            }.setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
-    private fun showDateRangePicker(onDateSelected: (Long, Long) -> Unit) {
-        val dateRangePicker =
+    private fun pickDates(export: Boolean) {
+        val picker =
             MaterialDatePicker.Builder
                 .dateRangePicker()
-                .setTitleText("Select Dates")
+                .setTitleText(if (export) R.string.export_csv else R.string.select_dates)
                 .build()
-
-        dateRangePicker.show(supportFragmentManager, "DateRangePicker")
-
-        dateRangePicker.addOnPositiveButtonClickListener { selection ->
-            onDateSelected(selection.first, selection.second)
+        picker.addOnPositiveButtonClickListener { selection ->
+            val range = localDayRange(selection.first, selection.second)
+            if (export) exportCsv(range) else viewModel.onDateRangeSelected(range)
         }
+        picker.show(supportFragmentManager, "dates")
     }
 
-    private fun shareCsvFile(file: File) {
-        try {
-            val contentValues =
-                ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KeyenceLogs")
+    private fun exportCsv(range: LongRange) {
+        binding.btnLogExport.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val records = viewModel.recordsForExport(range)
+                if (records.isEmpty()) {
+                    message(R.string.empty_export)
+                    return@launch
                 }
-
-            val resolver = contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-
-            if (uri != null) {
-                resolver.openOutputStream(uri)?.use { outputStream ->
-                    file.inputStream().use { inputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
-                }
-                AlertDialog
-                    .Builder(this)
-                    .setTitle(getString(R.string.alert_file_log_title))
-                    .setMessage(getString(R.string.alert_file_log_desc))
-                    .setPositiveButton(getString(R.string.confirm)) { dialog, _ ->
-                        dialog.dismiss()
-                    }.show()
-            } else {
-                Toast.makeText(this, "Cannot create CSV file", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.IO) { saveCsv(records, range) }
+                MaterialAlertDialogBuilder(this@LogScreenActivity)
+                    .setTitle(R.string.alert_file_log_title)
+                    .setMessage(R.string.alert_file_log_desc)
+                    .setPositiveButton(R.string.confirm, null)
+                    .show()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("LogScreen", "CSV export failed", error)
+                message(R.string.export_failed)
+            } finally {
+                binding.btnLogExport.isEnabled = true
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
+
+    private fun saveCsv(
+        records: List<BarcodeLogRecord>,
+        range: LongRange,
+    ) {
+        val values =
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "LogExport_${System.currentTimeMillis()}.csv")
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KeyenceLogs")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        val uri = checkNotNull(contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        try {
+            checkNotNull(contentResolver.openOutputStream(uri)).bufferedWriter().use { writeCsv(it, records, range) }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            check(contentResolver.update(uri, values, null, null) > 0)
+        } catch (error: Exception) {
+            contentResolver.delete(uri, null, null)
+            throw error
+        }
+    }
+
+    private fun message(id: Int) = Toast.makeText(this, id, Toast.LENGTH_SHORT).show()
 }

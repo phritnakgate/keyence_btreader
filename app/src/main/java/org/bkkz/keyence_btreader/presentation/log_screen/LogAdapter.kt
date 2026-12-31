@@ -20,7 +20,7 @@ class LogAdapter : ListAdapter<BarcodeLogRecord, LogAdapter.LogViewHolder>(DiffC
         fun bind(record: BarcodeLogRecord) {
             binding.txtviewReyclerTimestamp.text = dateFormat.format(Date(record.scannedTimeStamp))
             binding.txtviewReyclerBarcode.text = record.barcode
-            binding.txtviewReyclerStatus.text = record.status.toString()
+            binding.txtviewReyclerStatus.text = String.format(Locale.ROOT, "%d", record.status)
         }
     }
 

@@ -15,7 +15,7 @@
     <string name="recycler_header_barcode">Barcode</string>
     <string name="recycler_header_status">Status</string>
     <string name="alert_del_log_title">Confirm clearing all logs?</string>
-    <string name="alert_del_log_desc">All logs will be deleted forever!</string>
+    <string name="alert_del_log_desc">This permanently deletes all records, including barcodes waiting to send.</string>
     <string name="alert_file_log_title">File Saved Successfully!</string>
     <string name="alert_file_log_desc">File saved to Downloads/KeyenceLogs</string>
     <string name="clear_filter">Clear Filter</string>
@@ -79,4 +79,11 @@
     <string name="invalid_port">Enter a port from 1 to 65535.</string>
     <string name="invalid_keep">Enter 0 to 65535 seconds.</string>
     <string name="invalid_timeout">Enter a positive number of seconds.</string>
+    <string name="select_dates">Select dates</string>
+    <string name="log_range">%1$s – %2$s</string>
+    <string name="empty_export">No records for these dates.</string>
+    <string name="delete_failed">Could not delete logs.</string>
+    <string name="export_failed">Could not save the CSV file.</string>
+    <string name="bt_needs_access">Bluetooth permission needed. Open Settings to connect.</string>
+    <string name="service_start_failed">Open the app and try again to start the scanner.</string>
 </resources>
