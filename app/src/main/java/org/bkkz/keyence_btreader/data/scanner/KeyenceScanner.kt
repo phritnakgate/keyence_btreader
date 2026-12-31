@@ -1,6 +1,7 @@
 package org.bkkz.keyence_btreader.data.scanner
 
 import android.content.Context
+import com.keyence.autoid.sdk.SdkStatus
 import com.keyence.autoid.sdk.scan.DecodeResult
 import com.keyence.autoid.sdk.scan.ScanManager
 
@@ -11,21 +12,25 @@ class KeyenceScanner(
     private val appContext = context.applicationContext
 
     private var scanManager: ScanManager? = null
-    private var onScanned: ((String) -> Unit)? = null
+
+    @Volatile private var onScanned: ((String) -> Unit)? = null
 
     override fun start(onScanned: (String) -> Unit) {
         if (scanManager != null) return
 
-        this.onScanned = onScanned
-
-        val manager = ScanManager.createScanManager(appContext)
+        val manager =
+            checkNotNull(ScanManager.createScanManager(appContext)) {
+                "KEYENCE ScanManager unavailable"
+            }
         scanManager = manager
-
+        this.onScanned = onScanned
+        var registered = false
         try {
-            manager.addDataListener(this)
-        } catch (error: Exception) {
-            stop()
-            throw error
+            val status = manager.addDataListener(this)
+            registered = status == SdkStatus.SUCCESS
+            check(registered) { "KEYENCE listener registration failed: $status" }
+        } finally {
+            if (!registered) stop()
         }
     }
 

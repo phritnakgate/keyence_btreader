@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="@drawable/ic_back"
+        app:navigationContentDescription="@string/back"
+        app:title="@string/settings_title" />
+
+    <ScrollView
+        android:id="@+id/settings_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="24dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <com.google.android.material.card.MaterialCardView style="@style/SettingsCard">
+                <LinearLayout style="@style/SettingsContent">
+                    <com.google.android.material.textview.MaterialTextView
+                        style="@style/SettingsHeader"
+                        android:text="@string/bluetooth" />
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/bt_state"
+                        style="@style/StatusLine"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/select_device"
+                        style="@style/ConfigButton"
+                        android:text="@string/select_btn" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/disconnect"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone"
+                        android:text="@string/disconnect" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView style="@style/SettingsCard">
+                <LinearLayout style="@style/SettingsContent">
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/language_layout"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="@string/language">
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                            android:id="@+id/language"
+                            style="@style/ConfigField"
+                            android:inputType="none" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView style="@style/SettingsCard">
+                <LinearLayout style="@style/SettingsContent">
+                    <com.google.android.material.textview.MaterialTextView
+                        style="@style/SettingsHeader"
+                        android:text="@string/mqtt_title" />
+                    <com.google.android.material.textview.MaterialTextView
+                        style="@style/StatusLine"
+                        android:layout_marginVertical="8dp"
+                        android:text="@string/mqtt_notice" />
+                    <LinearLayout
+                        android:id="@+id/config_form"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/mqtt_enabled"
+                            style="@style/ConfigSwitch"
+                            android:text="@string/mqtt_enabled" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/host_layout"
+                            style="@style/ConfigInput"
+                            android:hint="@string/host">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/host"
+                                style="@style/ConfigField"
+                                android:inputType="textNoSuggestions" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/port_layout"
+                            style="@style/ConfigInput"
+                            android:hint="@string/port">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/port"
+                                style="@style/ConfigField"
+                                android:inputType="number" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/topic_layout"
+                            style="@style/ConfigInput"
+                            android:hint="@string/topic">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/topic"
+                                style="@style/ConfigField"
+                                android:inputType="textNoSuggestions" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/tls"
+                            style="@style/ConfigSwitch"
+                            android:text="@string/tls" />
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/auth_layout"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="@string/auth">
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/auth"
+                                style="@style/ConfigField"
+                                android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/toggle_advanced"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/show_advanced" />
+                        <LinearLayout
+                            android:id="@+id/advanced"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone"
+                            android:orientation="vertical">
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/client_id_layout"
+                                style="@style/ConfigInput"
+                                android:hint="@string/client_id">
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/client_id"
+                                    style="@style/ConfigField"
+                                    android:inputType="textNoSuggestions" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/qos_layout"
+                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:hint="@string/qos">
+                                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                    android:id="@+id/qos"
+                                    style="@style/ConfigField"
+                                    android:inputType="none" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/keep_alive_layout"
+                                style="@style/ConfigInput"
+                                android:hint="@string/keep_alive">
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/keep_alive"
+                                    style="@style/ConfigField"
+                                    android:inputType="number" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/timeout_layout"
+                                style="@style/ConfigInput"
+                                android:hint="@string/timeout">
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/timeout"
+                                    style="@style/ConfigField"
+                                    android:inputType="number" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                        </LinearLayout>
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/save_config"
+                            style="@style/ConfigButton"
+                            android:text="@string/save_config" />
+                    </LinearLayout>
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/form_message"
+                        style="@style/StatusLine"
+                        android:accessibilityLiveRegion="polite"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

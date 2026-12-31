@@ -20,6 +20,9 @@ interface BarcodeLogRecordDao {
     @Query("SELECT * FROM BarcodeLog ORDER BY scannedTimeStamp DESC")
     fun getAllLogs(): Flow<List<BarcodeLogRecord>>
 
+    @Query("SELECT COUNT(*) FROM BarcodeLog WHERE status < 2")
+    fun observePendingCount(): Flow<Int>
+
     @Query("SELECT * FROM BarcodeLog WHERE status < 2 ORDER BY id ASC LIMIT 50")
     suspend fun getPendingRecords(): List<BarcodeLogRecord>
 

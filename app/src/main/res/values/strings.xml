@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">keyence_btreader</string>
-    <string name="app_title">Keyence Bluetooth Reader</string>
+    <string name="app_name" translatable="false">keyence_btreader</string>
+    <string name="app_title">Barcode Reader</string>
     <string name="confirm">Confirm</string>
     <string name="cancel">Cancel</string>
 
@@ -19,4 +19,64 @@
     <string name="alert_file_log_title">File Saved Successfully!</string>
     <string name="alert_file_log_desc">File saved to Downloads/KeyenceLogs</string>
     <string name="clear_filter">Clear Filter</string>
+    <string name="scanner_unavailable">KEYENCE scanner unavailable. Select MANUAL to enter barcodes.</string>
+    <string name="scan_save_failed">Barcode could not be saved. Please scan again.</string>
+
+    <string name="mode_keyence" translatable="false">KEYENCE</string>
+    <string name="mode_manual">MANUAL</string>
+    <string name="mode_read_failed">Could not read the input mode. Retrying…</string>
+    <string name="mode_save_failed">Could not change the input mode. Try again.</string>
+    <string name="barcode_manual_hint">Enter barcode</string>
+    <string name="invalid_barcode">Enter one non-empty barcode without line breaks.</string>
+    <string name="send_barcode">Send</string>
+    <string name="saving_barcode">Saving…</string>
+    <string name="barcode_queued">Barcode saved to the queue.</string>
+    <string name="manual_save_failed">Could not save the barcode. Try again.</string>
+    <string name="bt_permission_denied">Bluetooth is unavailable. Manual entries will stay in the queue.</string>
+    <string name="bt_pair_first">Pair a Bluetooth device first.</string>
+    <string name="bt_connecting">Connecting…</string>
+    <string name="bt_connected">Connected to %1$s</string>
+    <string name="bt_offline">Bluetooth disconnected</string>
+    <string name="open_settings">Open Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="bt_mismatch">This device does not support the expected UART service.</string>
+    <string name="bt_failed">Bluetooth connection failed</string>
+    <string name="bt_send_failed">Bluetooth write failed. Barcode remains queued.</string>
+    <string name="bt_missing">Bluetooth is not available on this device.</string>
+    <string name="bt_disabled">Turn on Bluetooth to select a device.</string>
+    <string name="bt_allow">Allow Nearby devices in app permissions.</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="mqtt_off">Wi-Fi (MQTT) off</string>
+    <string name="mqtt_configured">Wi-Fi (MQTT) configured · Offline</string>
+    <string name="pending_records">Pending records  ·  %1$d</string>
+    <string name="language">Language</string>
+    <string name="system_default">System default</string>
+    <string name="mqtt_title">Wi-Fi (MQTT)</string>
+    <string name="mqtt_notice">Settings only. MQTT delivery is not available yet. Barcodes still use Bluetooth or stay queued.</string>
+    <string name="mqtt_enabled">Enable MQTT</string>
+    <string name="host">Broker host</string>
+    <string name="port">Port</string>
+    <string name="topic">Publish topic</string>
+    <string name="tls">Use TLS</string>
+    <string name="auth">Authentication</string>
+    <string name="auth_none">None</string>
+    <string name="auth_user">Username and password</string>
+    <string name="auth_token">Access token</string>
+    <string name="show_advanced">Show advanced settings</string>
+    <string name="hide_advanced">Hide advanced settings</string>
+    <string name="client_id">Client ID (optional)</string>
+    <string name="qos">Quality of service (QoS)</string>
+    <string name="keep_alive">Keep alive (seconds)</string>
+    <string name="timeout">Connection timeout (seconds)</string>
+    <string name="save_config">Save configuration</string>
+    <string name="saved_config">MQTT settings saved</string>
+    <string name="save_error">Could not save settings. Try again.</string>
+    <string name="load_error">Could not load settings. Reopen this screen to retry.</string>
+    <string name="invalid_host">Enter a hostname or IP without a scheme, port or path.</string>
+    <string name="invalid_topic">Enter a topic without +, # or line breaks.</string>
+    <string name="invalid_port">Enter a port from 1 to 65535.</string>
+    <string name="invalid_keep">Enter 0 to 65535 seconds.</string>
+    <string name="invalid_timeout">Enter a positive number of seconds.</string>
 </resources>

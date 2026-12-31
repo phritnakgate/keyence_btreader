@@ -21,6 +21,8 @@ class BarcodeRepository(
         )
     }
 
+    fun observePendingCount(): Flow<Int> = dao.observePendingCount()
+
     suspend fun getPendingRecords(): List<BarcodeLogRecord> = dao.getPendingRecords()
 
     suspend fun getPendingRecord(id: Int): BarcodeLogRecord? = dao.getPendingRecordById(id)

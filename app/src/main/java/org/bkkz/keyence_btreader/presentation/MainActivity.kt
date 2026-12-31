@@ -1,207 +1,171 @@
 package org.bkkz.keyence_btreader.presentation
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.AlertDialog
-import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
-import android.util.Log
-import android.widget.Button
-import android.widget.EditText
-import android.widget.TextView
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
-import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
+import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.data.repository.SettingsRepository
+import org.bkkz.keyence_btreader.databinding.ActivityMainBinding
 import org.bkkz.keyence_btreader.presentation.log_screen.LogScreenActivity
-import org.bkkz.keyence_btreader.utils.BluetoothStatus
+import org.bkkz.keyence_btreader.presentation.settings.SettingsActivity
+import org.bkkz.keyence_btreader.presentation.state.MainUiState
+import org.bkkz.keyence_btreader.utils.BluetoothPermission
+import org.bkkz.keyence_btreader.utils.InputMode
+import org.bkkz.keyence_btreader.utils.settingsDataStore
 
 class MainActivity : AppCompatActivity() {
-    // UI
-    private lateinit var edtBarcode: EditText
-    private lateinit var txtDevice: TextView
-    private lateinit var btnConnect: Button
-    private lateinit var btnLog: Button
+    private lateinit var binding: ActivityMainBinding
+    private val viewModel: MainViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                MainViewModel(
+                    BarcodeRepository(AppDatabase.getDatabase(applicationContext).barcodeDao()),
+                    SettingsRepository(applicationContext.settingsDataStore),
+                )
+            }
+        }
+    }
 
-    private val requestPermissionLauncher =
-        registerForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
-        ) { permissions ->
-            if (permissions[Manifest.permission.BLUETOOTH_CONNECT] == true) {
-                val serviceIntent = Intent(this, ScannerService::class.java)
-                ContextCompat.startForegroundService(this, serviceIntent)
+    private val requestBluetooth =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startScannerService()
             } else {
-                Toast.makeText(this@MainActivity, "Allow Bluetooth First!", Toast.LENGTH_SHORT)
+                showPermissionMessage()
             }
         }
 
-    private val barcodeReceiver =
+    private val receiver =
         object : BroadcastReceiver() {
             override fun onReceive(
-                context: Context?,
-                intent: Intent?,
+                context: Context,
+                intent: Intent,
             ) {
-                Log.d("MainActivity", "Broadcast Received")
-                when (intent?.action) {
-                    "ACTION_BARCODE_SCANNED" -> {
-                        val scannedData = intent.getStringExtra("EXTRA_BARCODE_DATA") ?: ""
-                        runOnUiThread {
-                            edtBarcode.setText(scannedData)
-                            edtBarcode.setSelection(edtBarcode.text.length)
-                        }
-                    }
-
-                    "ACTION_BT_STATUS" -> {
-                        val statusMsg = intent.getSerializableExtra("EXTRA_STATUS", BluetoothStatus::class.java)
-                        val connectedDeviceName = intent.getStringExtra("EXTRA_DEVICE_NAME")
-                        runOnUiThread {
-                            if (statusMsg?.isConnected == true) {
-                                txtDevice.text = statusMsg?.statusMessage + connectedDeviceName
-                                txtDevice.setTextColor(Color.GREEN)
-                            } else {
-                                txtDevice.text = statusMsg?.statusMessage
-                                txtDevice.setTextColor(Color.RED)
-                            }
-                        }
-                    }
-                }
+                intent.getStringExtra("EXTRA_BARCODE_DATA")?.let(viewModel::onScan)
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
-
-        setupData()
-        findView()
-        setupView()
-        setupEvents()
-
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val padding = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
             insets
         }
-    }
-
-    private fun setupData() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.BLUETOOTH_SCAN,
-                ),
-            )
-        } else {
-            val serviceIntent = Intent(this, ScannerService::class.java)
-            ContextCompat.startForegroundService(this, serviceIntent)
+        setupEvents()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect(::render)
+            }
+        }
+        if (BluetoothPermission.canConnect(this)) {
+            startScannerService()
+        } else if (savedInstanceState == null) {
+            requestBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
         }
     }
 
-    private fun findView() {
-        edtBarcode = findViewById(R.id.edttxt_barcode)
-        txtDevice = findViewById(R.id.txtview_btdevice)
-        btnConnect = findViewById(R.id.btn_select_device)
-        btnLog = findViewById(R.id.btn_open_log)
-    }
+    private fun setupEvents() =
+        with(binding) {
+            modeKeyence.setOnClickListener { viewModel.selectMode(InputMode.KEYENCE) }
+            modeManual.setOnClickListener { viewModel.selectMode(InputMode.MANUAL) }
+            edttxtBarcode.doAfterTextChanged { value ->
+                val text = value.toString()
+                if (text != viewModel.state.value.barcode) viewModel.onDraftChanged(text)
+            }
+            edttxtBarcode.setOnEditorActionListener { _, action, event ->
+                when {
+                    event != null && (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) viewModel.sendManualBarcode()
+                        true
+                    }
 
-    private fun setupView() {
-    }
+                    action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_ACTION_DONE -> {
+                        viewModel.sendManualBarcode()
+                        true
+                    }
 
-    @SuppressLint("MissingPermission")
-    private fun setupEvents() {
-        btnConnect.setOnClickListener {
-            if (ScannerService.IS_APP_ON_EMULATOR) {
-                txtDevice.text = "Running on emulator"
-                txtDevice.setTextColor(Color.GREEN)
-                val fakeBarcode = "8850" + (100000..999999).random().toString()
-                val intent = Intent("ACTION_BARCODE_SCANNED")
-                intent.putExtra("EXTRA_BARCODE_DATA", fakeBarcode)
-                intent.setPackage(packageName)
-                sendBroadcast(intent)
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val newRecord =
-                        BarcodeLogRecord(
-                            barcode = fakeBarcode,
-                            status = 0,
-                            scannedTimeStamp = System.currentTimeMillis(),
-                        )
-                    AppDatabase.getDatabase(this@MainActivity).barcodeDao().insertLogRecord(newRecord)
+                    else -> {
+                        false
+                    }
                 }
-                return@setOnClickListener
             }
-            val bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
-            val pairedDevices = bluetoothManager.adapter?.bondedDevices
+            btnSend.setOnClickListener { viewModel.sendManualBarcode() }
+            btnOpenSettings.setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+            btnOpenLog.setOnClickListener { startActivity(Intent(this@MainActivity, LogScreenActivity::class.java)) }
+        }
 
-            if (pairedDevices.isNullOrEmpty()) {
-                Toast.makeText(this, "Please pair device first!", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
+    private fun render(state: MainUiState) =
+        with(binding) {
+            modeManual.isEnabled = !state.busy && state.inputMode != null
+            modeKeyence.isEnabled = modeManual.isEnabled
+            if (!state.switchingMode && state.inputMode != null) {
+                inputModes.check(if (state.manual) R.id.mode_manual else R.id.mode_keyence)
             }
-
-            val deviceNames = pairedDevices.map { it.name }.toTypedArray()
-            val deviceMacs = pairedDevices.map { it.address }.toTypedArray()
-
-            AlertDialog
-                .Builder(this)
-                .setTitle("Select Bluetooth Device")
-                .setItems(deviceNames) { _, which ->
-                    val selectedMac = deviceMacs[which]
-                    txtDevice.text = "Connecting..."
-                    txtDevice.setTextColor(Color.YELLOW)
-
-                    val connectIntent =
-                        Intent(this, ScannerService::class.java).apply {
-                            action = "ACTION_CONNECT_ESP"
-                            putExtra("EXTRA_MAC_ADDRESS", selectedMac)
-                        }
-                    ContextCompat.startForegroundService(this, connectIntent)
-                }.show()
+            edttxtBarcode.isEnabled = state.manual && !state.busy
+            edttxtBarcode.setHint(if (state.manual) R.string.barcode_manual_hint else R.string.barcode_hint)
+            if (edttxtBarcode.text.toString() != state.barcode) {
+                edttxtBarcode.setText(state.barcode)
+                edttxtBarcode.setSelection(state.barcode.length)
+            }
+            btnSend.isVisible = state.manual
+            btnSend.isEnabled = !state.busy && state.manualDraft.isNotBlank()
+            btnSend.setText(if (state.isSaving) R.string.saving_barcode else R.string.send_barcode)
+            inputFeedback.isVisible = state.error != null || state.queued
+            inputFeedback.setText(state.error ?: R.string.barcode_queued)
+            inputFeedback.setTextColor(if (state.error == null) Color.rgb(24, 105, 64) else Color.rgb(164, 32, 32))
+            txtviewBtdevice.showBluetoothState(state.transportState)
+            mqttStatus.setText(if (state.mqttEnabled) R.string.mqtt_configured else R.string.mqtt_off)
+            pendingCount.text = state.pendingCount?.let { getString(R.string.pending_records, it) }
         }
-        btnLog.setOnClickListener {
-            val intent = Intent(this@MainActivity, LogScreenActivity::class.java)
-            startActivity(intent)
-        }
+
+    private fun startScannerService() {
+        if (!BluetoothPermission.canConnect(this)) return showPermissionMessage()
+        ContextCompat.startForegroundService(this, Intent(this, ScannerService::class.java))
     }
 
-    override fun onResume() {
-        super.onResume()
+    private fun showPermissionMessage() {
+        Toast.makeText(this, R.string.bt_permission_denied, Toast.LENGTH_LONG).show()
+    }
+
+    override fun onStart() {
+        super.onStart()
         val filter =
             IntentFilter().apply {
                 addAction("ACTION_BARCODE_SCANNED")
-                addAction("ACTION_BT_STATUS")
             }
-        ContextCompat.registerReceiver(
-            this,
-            barcodeReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    override fun onPause() {
-        super.onPause()
-        try {
-            unregisterReceiver(barcodeReceiver)
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Unregister failed", e)
-        }
+    override fun onStop() {
+        unregisterReceiver(receiver)
+        super.onStop()
     }
 }

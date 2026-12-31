@@ -4,4 +4,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="background_primary">#FFF6F3F0</color>
     <color name="border_color">#FFD9D9D9</color>
+    <color name="link_ready">#186940</color>
+    <color name="link_error">#A42020</color>
+    <color name="link_idle">#625D61</color>
 </resources>

@@ -204,6 +204,8 @@ class BarcodeQueueProcessorTest {
 
         override suspend fun getRecordById(id: Int) = error("unused")
 
+        override fun observePendingCount() = error("unused")
+
         override fun getAllLogs() = error("unused")
 
         override suspend fun getRecordsForCsv(

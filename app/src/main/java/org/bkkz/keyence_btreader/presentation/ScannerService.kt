@@ -6,49 +6,65 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.sqlite.SQLiteException
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import com.keyence.autoid.sdk.scan.DecodeResult
-import com.keyence.autoid.sdk.scan.ScanManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.data.repository.ConnectionStateRepository
+import org.bkkz.keyence_btreader.data.repository.SettingsRepository
+import org.bkkz.keyence_btreader.data.scanner.KeyenceScanner
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
-import org.bkkz.keyence_btreader.data.transport.SendResult
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.BleTransport
 import org.bkkz.keyence_btreader.service.BarcodeQueueProcessor
-import org.bkkz.keyence_btreader.utils.BluetoothStatus
+import org.bkkz.keyence_btreader.service.ScannerController
+import org.bkkz.keyence_btreader.utils.BluetoothPermission
+import org.bkkz.keyence_btreader.utils.InputMode
+import org.bkkz.keyence_btreader.utils.settingsDataStore
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
-class ScannerService :
-    Service(),
-    ScanManager.DataListener {
+class ScannerService : Service() {
     private lateinit var repository: BarcodeRepository
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transport: BarcodeTransport? = null
     private var session: Job? = null
 
-    // Keyence ScanManager
-    private lateinit var scanManager: ScanManager
     private val channelId = "ScannerServiceChannel"
-
-    // For testing purpose
-    companion object {
-        const val IS_APP_ON_EMULATOR = true
-    }
+    private val scanner =
+        ScannerController(
+            createScanner = { KeyenceScanner(this) },
+            onBarcode = ::saveScan,
+            onError = { error ->
+                Log.e("ScannerService", "KEYENCE scanner unavailable", error)
+                notifyScannerUnavailable()
+            },
+        )
 
     override fun onCreate() {
         super.onCreate()
 
+        if (!BluetoothPermission.canConnect(this)) {
+            stopSelf()
+            return
+        }
         repository = BarcodeRepository(AppDatabase.getDatabase(this).barcodeDao())
 
         createNotificationChannel()
@@ -66,14 +82,40 @@ class ScannerService :
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        if (!IS_APP_ON_EMULATOR) {
-            setupScanner()
+        observeInputMode()
+    }
+
+    private fun notifyScannerUnavailable() {
+        serviceScope.launch {
+            Toast.makeText(this@ScannerService, R.string.scanner_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun setupScanner() {
-        scanManager = ScanManager.createScanManager(this)
-        scanManager.addDataListener(this)
+    private fun observeInputMode() {
+        val settings = SettingsRepository(applicationContext.settingsDataStore)
+        // The SDK waits up to 20 seconds for its system service. Serialize start/stop
+        // off the UI thread and interrupt a pending start on mode change or shutdown.
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                settings.settings
+                    .retryWhen { cause, _ ->
+                        if (cause !is IOException) return@retryWhen false
+                        Log.w("ScannerService", "Cannot read input mode", cause)
+                        delay(2000.milliseconds)
+                        true
+                    }.map { it.inputMode }
+                    .distinctUntilChanged()
+                    .collectLatest { mode ->
+                        if (mode == InputMode.KEYENCE && Build.HARDWARE in setOf("ranchu", "goldfish")) {
+                            notifyScannerUnavailable()
+                        } else {
+                            runInterruptible { scanner.setMode(mode) }
+                        }
+                    }
+            } finally {
+                scanner.stop()
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -81,56 +123,41 @@ class ScannerService :
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action == "ACTION_CONNECT_ESP") {
-            val macAddress = intent.getStringExtra("EXTRA_MAC_ADDRESS")
-            if (macAddress != null) {
-                connectToDevice(macAddress)
-            }
+        if (!BluetoothPermission.canConnect(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        when (intent?.action) {
+            ACTION_CONNECT -> intent.getStringExtra(EXTRA_MAC)?.let(::connectToDevice)
+            ACTION_DISCONNECT -> disconnectDevice()
         }
         return START_STICKY
     }
 
-    private fun connectToDevice(macAddress: String) {
+    private fun disconnectDevice() {
         session?.cancel()
+        session = null
         transport?.disconnect()
+        transport = null
+        ConnectionStateRepository.updateBluetooth(TransportState.Disconnected)
+    }
+
+    private fun connectToDevice(macAddress: String) {
+        disconnectDevice()
         val next: BarcodeTransport = BleTransport(this, macAddress)
         transport = next
         session =
             serviceScope.launch {
                 next.connect()
                 launch {
-                    next.state.collect { state ->
-                        when (state) {
-                            TransportState.Connecting -> {
-                                Log.d("ScannerService", "Connecting to ESP")
-                            }
-
-                            TransportState.Disconnected -> {
-                                broadcastBtStatus(BluetoothStatus.DISCONNECT)
-                            }
-
-                            is TransportState.Connected -> {
-                                broadcastBtStatus(BluetoothStatus.CONNECTION_SUCCESS, state.deviceName)
-                            }
-
-                            is TransportState.Error -> {
-                                val status =
-                                    if (state.message == BleTransport.UART_MISMATCH) {
-                                        BluetoothStatus.SERVICE_MISMATCH
-                                    } else {
-                                        BluetoothStatus.CONNECTION_FAILED
-                                    }
-                                broadcastBtStatus(status)
-                            }
-                        }
-                    }
+                    next.state.collect(ConnectionStateRepository::updateBluetooth)
                 }
                 BarcodeQueueProcessor(
                     repository = repository,
-                    transport = if (IS_APP_ON_EMULATOR) emulatorLink(next) else next,
+                    transport = next,
                     onSendFailed = { reason ->
                         Log.w("ScannerService", reason)
-                        broadcastBtStatus(BluetoothStatus.FAILED_TO_SEND_DATA)
+                        Toast.makeText(this@ScannerService, R.string.bt_send_failed, Toast.LENGTH_SHORT).show()
                     },
                     onDeliveryFailed = { reason -> Log.w("ScannerService", reason) },
                     onError = { error -> Log.e("ScannerService", "Queue operation failed", error) },
@@ -138,52 +165,31 @@ class ScannerService :
             }
     }
 
-    private fun broadcastBtStatus(
-        status: BluetoothStatus,
-        deviceName: String? = null,
-    ) {
-        val intent = Intent("ACTION_BT_STATUS")
-        intent.putExtra("EXTRA_STATUS", status)
-        intent.putExtra("EXTRA_DEVICE_NAME", deviceName)
-        intent.setPackage(packageName)
-        sendBroadcast(intent)
+    companion object {
+        const val ACTION_CONNECT = "ACTION_CONNECT_ESP"
+        const val ACTION_DISCONNECT = "ACTION_DISCONNECT_ESP"
+        const val EXTRA_MAC = "EXTRA_MAC_ADDRESS"
     }
 
-    override fun onDataReceived(p0: DecodeResult?) {
-        val data = p0?.data ?: ""
-        Log.i("ScannerService", "Read: $data")
-        if (data.isNotEmpty()) {
+    private fun saveScan(barcode: String) {
+        serviceScope.launch {
+            try {
+                repository.saveBarcode(barcode)
+            } catch (error: SQLiteException) {
+                Log.e("ScannerService", "Cannot save barcode", error)
+                Toast.makeText(this@ScannerService, R.string.scan_save_failed, Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val intent = Intent("ACTION_BARCODE_SCANNED")
-            intent.putExtra("EXTRA_BARCODE_DATA", data)
+            intent.putExtra("EXTRA_BARCODE_DATA", barcode)
             intent.setPackage(packageName)
             sendBroadcast(intent)
-
-            serviceScope.launch {
-                if (data.isNotBlank()) repository.saveBarcode(data)
-            }
         }
     }
-
-    // Keep the legacy emulator delay out of the production queue until Manual Mode replaces it.
-    private fun emulatorLink(link: BarcodeTransport): BarcodeTransport =
-        object : BarcodeTransport by link {
-            override suspend fun send(
-                recordId: Int,
-                barcode: String,
-            ): SendResult {
-                repository.markAsSent(recordId)
-                delay(2500.milliseconds)
-                return SendResult.Confirmed
-            }
-        }
 
     override fun onDestroy() {
         serviceScope.cancel()
-        transport?.disconnect()
-        if (::scanManager.isInitialized) {
-            scanManager.removeDataListener(this)
-            scanManager.releaseScanManager()
-        }
+        disconnectDevice()
         super.onDestroy()
     }
 
