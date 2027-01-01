@@ -1,0 +1,100 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "bdae510029769914952aec8cc730b677",
+    "entities": [
+      {
+        "tableName": "BarcodeLog",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `barcode` TEXT NOT NULL, `status` INTEGER NOT NULL, `scannedTimeStamp` INTEGER NOT NULL, `reachedGatewayTimestamp` INTEGER, `deliveryTransport` TEXT, `deliveryState` TEXT NOT NULL DEFAULT 'READY', `retryCount` INTEGER NOT NULL DEFAULT 0, `lastAttemptAt` INTEGER, `nextRetryAt` INTEGER NOT NULL DEFAULT 0, `lastError` TEXT, `readerIdSnapshot` TEXT, `inFlightUntil` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "barcode",
+            "columnName": "barcode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scannedTimeStamp",
+            "columnName": "scannedTimeStamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reachedGatewayTimestamp",
+            "columnName": "reachedGatewayTimestamp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "deliveryTransport",
+            "columnName": "deliveryTransport",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deliveryState",
+            "columnName": "deliveryState",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'READY'"
+          },
+          {
+            "fieldPath": "retryCount",
+            "columnName": "retryCount",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lastAttemptAt",
+            "columnName": "lastAttemptAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextRetryAt",
+            "columnName": "nextRetryAt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "lastError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "readerIdSnapshot",
+            "columnName": "readerIdSnapshot",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "inFlightUntil",
+            "columnName": "inFlightUntil",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bdae510029769914952aec8cc730b677')"
+    ]
+  }
+}

@@ -20,6 +20,7 @@ import org.bkkz.keyence_btreader.data.model.MqttCredentials
 import org.bkkz.keyence_btreader.data.security.CredentialCipher
 import org.bkkz.keyence_btreader.utils.InputMode
 import org.bkkz.keyence_btreader.utils.MqttAuthType
+import java.io.IOException
 
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
@@ -27,6 +28,14 @@ class SettingsRepository(
 ) {
     val settings: Flow<AppSettings> =
         dataStore.data.map(::readSettings)
+
+    // A settings read failure must not discard a scan. MQTT can bind the ID before publishing.
+    suspend fun readerIdForScan(): String? =
+        try {
+            settings.first().mqtt.readerId.trim().ifEmpty { null }
+        } catch (_: IOException) {
+            null
+        }
 
     // Bind credentials to the same DataStore snapshot as the broker, including token-only edits.
     internal val mqttConnections =

@@ -15,11 +15,12 @@ object ThingsBoardPayloadEncoder : MqttPayloadEncoder {
         record: BarcodeLogRecord,
         readerId: String,
     ): ByteArray {
+        val sourceId = record.readerIdSnapshot ?: readerId
         val values =
             JsonObject().apply {
                 addProperty("barcode_data", record.barcode)
-                addProperty("reader_id", readerId)
-                addProperty("msg_id", "$readerId-${record.id.toString().padStart(6, '0')}")
+                addProperty("reader_id", sourceId)
+                addProperty("msg_id", "$sourceId-${record.id.toString().padStart(6, '0')}")
             }
         return JsonObject()
             .apply {

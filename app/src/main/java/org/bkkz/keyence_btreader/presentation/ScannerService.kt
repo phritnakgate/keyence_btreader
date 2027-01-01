@@ -45,6 +45,7 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 class ScannerService : Service() {
+    private val settings by lazy { SettingsRepository(applicationContext.settingsDataStore) }
     private lateinit var repository: BarcodeRepository
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transport: BarcodeTransport? = null
@@ -103,7 +104,6 @@ class ScannerService : Service() {
     }
 
     private fun observeInputMode() {
-        val settings = SettingsRepository(applicationContext.settingsDataStore)
         // The SDK waits up to 20 seconds for its system service. Serialize start/stop
         // off the UI thread and interrupt a pending start on mode change or shutdown.
         serviceScope.launch(Dispatchers.IO) {
@@ -196,7 +196,7 @@ class ScannerService : Service() {
     private fun saveScan(barcode: String) {
         serviceScope.launch {
             try {
-                repository.saveBarcode(barcode)
+                repository.saveBarcode(barcode, settings.readerIdForScan())
             } catch (error: SQLiteException) {
                 Log.e("ScannerService", "Cannot save barcode", error)
                 Toast.makeText(this@ScannerService, R.string.scan_save_failed, Toast.LENGTH_LONG).show()

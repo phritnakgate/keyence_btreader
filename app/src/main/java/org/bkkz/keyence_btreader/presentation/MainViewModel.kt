@@ -105,7 +105,7 @@ class MainViewModel(
         ui.update { it.copy(isSaving = true, error = null, queued = false) }
         viewModelScope.launch {
             try {
-                repository.saveBarcode(raw.trim())
+                repository.saveBarcode(raw.trim(), settings.readerIdForScan())
                 ui.update { it.copy(manualDraft = "", queued = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled

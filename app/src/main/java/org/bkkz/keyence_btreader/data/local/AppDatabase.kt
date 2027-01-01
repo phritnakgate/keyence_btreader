@@ -7,7 +7,8 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [BarcodeLogRecord::class],
-    version = 1,
+    version = 2,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun barcodeDao(): BarcodeLogRecordDao
@@ -22,7 +23,8 @@ abstract class AppDatabase : RoomDatabase() {
                         context.applicationContext,
                         AppDatabase::class.java,
                         "AppDatabase",
-                    ).build()
+                    ).addMigrations(MIGRATION_1_2)
+                    .build()
                     .also { instance = it }
             }
     }

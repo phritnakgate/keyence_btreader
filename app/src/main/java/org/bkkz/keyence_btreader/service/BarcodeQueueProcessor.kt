@@ -63,7 +63,7 @@ class BarcodeQueueProcessor(
             val retryAt = uncertain[item.id]
             if (retryAt != null && (retryAt > now() || !transport.supportsConfirmation)) continue
             if (mqtt && item.id in awaitingBle) continue
-            val record = repository.getPendingRecord(item.id) ?: continue
+            val record = repository.prepareAttempt(item.id, transport.type, transport.readerId) ?: continue
             currentCoroutineContext().ensureActive()
             if (transport.state.value !is TransportState.Connected) break
             // Cancellation during publish can race with PUBACK. Do not immediately resend via BLE.

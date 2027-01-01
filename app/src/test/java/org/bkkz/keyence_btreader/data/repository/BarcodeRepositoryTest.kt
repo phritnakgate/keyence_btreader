@@ -1,6 +1,8 @@
 package org.bkkz.keyence_btreader.data.repository
 
 import kotlinx.coroutines.test.runTest
+import org.bkkz.keyence_btreader.data.transport.TransportType
+import org.bkkz.keyence_btreader.data.transport.mqtt.ThingsBoardPayloadEncoder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,5 +42,38 @@ class BarcodeRepositoryTest {
             val second = repository.saveBarcode("001")
             assertTrue(first != second)
             assertEquals(listOf(first, second), repository.getPendingRecords().map { it.id.toLong() })
+        }
+
+    @Test
+    fun clearingHistoryKeepsPendingAndUnconfirmedRowsAndDoesNotReuseIds() =
+        runTest {
+            repository.saveBarcode("A")
+            repository.saveBarcode("B")
+            repository.markAsSent(2)
+            repository.saveBarcode("C")
+            repository.acknowledge(3)
+            repository.clearLogs()
+            assertEquals(listOf("READY", "AWAITING_ACK"), repository.getPendingRecords().map { it.deliveryState })
+            assertEquals(4L, repository.saveBarcode("D"))
+        }
+
+    @Test
+    fun scanIdentitySurvivesReaderChangesAndLegacyRowsBindOnceBeforePublish() =
+        runTest {
+            val dao = MemoryDao()
+            val writer = BarcodeRepository(dao)
+            writer.saveBarcode("A", "OLD")
+            writer.saveBarcode("B")
+            writer.prepareAttempt(2, TransportType.BLE, null)
+            assertNull(writer.getPendingRecord(2)!!.readerIdSnapshot)
+            writer.prepareAttempt(2, TransportType.MQTT, "FIRST")
+            val restarted = BarcodeRepository(dao)
+            for ((id, expected) in listOf(1 to "OLD", 2 to "FIRST")) {
+                val row = restarted.prepareAttempt(id, TransportType.MQTT, "NEW")!!
+                assertEquals("MQTT", row.deliveryTransport)
+                val payload = ThingsBoardPayloadEncoder.encode(row, "NEW").decodeToString()
+                assertTrue(payload.contains("\"reader_id\":\"$expected\""))
+                assertTrue(payload.contains("\"msg_id\":\"$expected-00000$id\""))
+            }
         }
 }

@@ -40,6 +40,7 @@ class MqttTransport internal constructor(
     private val mutableState = MutableStateFlow<TransportState>(TransportState.Disconnected)
 
     override val type = TransportType.MQTT
+    override val readerId = this.config.readerId
     override val supportsConfirmation = this.config.qos > 0
     override val state = mutableState.asStateFlow()
 
