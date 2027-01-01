@@ -15,6 +15,7 @@ ktlint = "15.0.1"
 lifecycleViewmodelKtx = "2.10.0"
 material = "1.13.0"
 roomVersion = "2.8.4"
+workVersion = "2.11.2"
 
 [libraries]
 androidx-activity = { group = "androidx.activity", name = "activity", version.ref = "activity" }
@@ -30,6 +31,7 @@ androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-view
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "roomVersion" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "roomVersion" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "roomVersion" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "workVersion" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 hivemq-mqtt-client = { module = "com.hivemq:hivemq-mqtt-client", version.ref = "hivemqMqttClient" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

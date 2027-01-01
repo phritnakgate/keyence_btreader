@@ -2,6 +2,7 @@ package org.bkkz.keyence_btreader.service
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +84,30 @@ class MqttDeliveryTest {
             if (it != null || bleReady) queue.run(it ?: ble)
         }
     }
+
+    @Test fun backgroundWorkerDrainsRoomAfterHomeWithoutBluetoothThenReleasesNetwork() =
+        runTest {
+            bleReady = false
+            val visible = MutableStateFlow(true)
+            val delivery = DeliveryCoordinator(repository.observePendingCount(), MutableStateFlow(true))
+            backgroundScope.launch {
+                delivery.run(visible, MutableStateFlow(false)) { runDelivery { testScheduler.currentTime } }
+            }
+            repeat(3) { repository.saveBarcode("SCAN-$it") }
+            runCurrent()
+            visible.value = false
+            advanceTimeBy(6000)
+            assertEquals(0, network.subscriptionCount.value)
+            assertTrue(messages.isEmpty())
+            network.value = NetworkState.Available(7)
+            val worker = async { delivery.recover() }
+            runCurrent()
+            assertTrue(worker.await())
+            assertEquals(3, messages.size)
+            assertTrue((1..3).all { dao.status(it) == 2 })
+            assertTrue(bleWrites.isEmpty())
+            assertEquals(0, network.subscriptionCount.value)
+        }
 
     @Test fun offlineToConnectedPublishesStoredScanOnceWithoutBluetooth() =
         runTest {

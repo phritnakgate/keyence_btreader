@@ -66,6 +66,9 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.ktx)
 
+    // Background delivery
+    implementation(libs.androidx.work.runtime)
+
     // Datastore
     implementation(libs.androidx.datastore.preferences)
 
