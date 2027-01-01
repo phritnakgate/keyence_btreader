@@ -40,6 +40,13 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    packaging {
+        resources {
+            excludes += "META-INF/INDEX.LIST"
+            merges += "META-INF/io.netty.versions.properties"
+        }
+    }
 }
 
 dependencies {
@@ -63,6 +70,9 @@ dependencies {
     // ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+
+    // Network Client
+    implementation(libs.hivemq.mqtt.client)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
