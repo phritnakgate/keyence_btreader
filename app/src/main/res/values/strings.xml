@@ -33,7 +33,7 @@
     <string name="barcode_queued">Barcode saved to the queue.</string>
     <string name="manual_save_failed">Could not save the barcode. Try again.</string>
     <string name="bt_permission_denied">Bluetooth is unavailable. Manual entries will stay in the queue.</string>
-    <string name="bt_pair_first">Pair a Bluetooth device first.</string>
+    <string name="bt_pair_first">No paired devices. Try scanning nearby BLE devices.</string>
     <string name="bt_connecting">Connecting…</string>
     <string name="bt_connected">Connected to %1$s</string>
     <string name="bt_offline">Bluetooth disconnected</string>
@@ -73,7 +73,7 @@
     <string name="save_config">Save configuration</string>
     <string name="saved_config">MQTT settings saved</string>
     <string name="save_error">Could not save settings. Try again.</string>
-    <string name="load_error">Could not load settings. Reopen this screen to retry.</string>
+    <string name="load_error">Could not load settings.</string>
     <string name="invalid_host">Enter a hostname or IP without a scheme, port or path.</string>
     <string name="invalid_topic">Enter a topic without +, # or line breaks.</string>
     <string name="invalid_port">Enter a port from 1 to 65535.</string>
@@ -86,4 +86,26 @@
     <string name="export_failed">Could not save the CSV file.</string>
     <string name="bt_needs_access">Bluetooth permission needed. Open Settings to connect.</string>
     <string name="service_start_failed">Open the app and try again to start the scanner.</string>
+    <string name="reader_id">Reader ID</string>
+    <string name="mqtt_username">Username</string>
+    <string name="mqtt_password">Password</string>
+    <string name="device_token">Device token</string>
+    <string name="invalid_reader_id">Enter a reader ID.</string>
+    <string name="invalid_username">Enter a username.</string>
+    <string name="invalid_password">Enter a password.</string>
+    <string name="invalid_token">Enter a device token.</string>
+    <string name="invalid_qos">Choose QoS 0, 1 or 2.</string>
+    <string name="credentials_unavailable">Saved credentials could not be read. Enter them again before saving.</string>
+    <string name="scan_devices">Scan nearby BLE devices</string>
+    <string name="scanning_devices">Searching for BLE devices…</string>
+    <string name="scan_empty">No matching BLE devices found</string>
+    <string name="scan_failed">BLE scan failed. Check Bluetooth and try again.</string>
+    <string name="gateway_unknown">LoRaWAN gateway status unknown</string>
+    <string name="gateway_online">LoRaWAN gateway online</string>
+    <string name="gateway_offline">LoRaWAN gateway offline</string>
+    <string name="pending_unavailable">Pending count unavailable</string>
+    <string name="scanner_notification_title">Barcode reader active</string>
+    <string name="scanner_notification_text">Barcode service is running</string>
+    <string name="scanner_channel">Barcode service</string>
+    <string name="retry_load">Retry loading settings</string>
 </resources>

@@ -2,10 +2,13 @@ package org.bkkz.keyence_btreader.presentation.state
 
 import androidx.annotation.StringRes
 import org.bkkz.keyence_btreader.data.transport.TransportState
+import org.bkkz.keyence_btreader.data.transport.ble.GatewayStatus
 import org.bkkz.keyence_btreader.utils.InputMode
 
 data class MainUiState(
     val inputMode: InputMode? = null,
+    val gateway: GatewayStatus = GatewayStatus.UNKNOWN,
+    val pendingCountFailed: Boolean = false,
     val pendingCount: Int? = null,
     val mqttEnabled: Boolean = false,
     val manualDraft: String = "",

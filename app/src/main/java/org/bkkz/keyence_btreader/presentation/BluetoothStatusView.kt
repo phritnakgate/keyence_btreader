@@ -7,12 +7,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.BleTransport
+import org.bkkz.keyence_btreader.data.transport.ble.GatewayStatus
 import org.bkkz.keyence_btreader.utils.BluetoothAccess
 import org.bkkz.keyence_btreader.utils.BluetoothPermission
 
@@ -87,5 +89,22 @@ fun TextView.showBluetoothState(
             is TransportState.Error -> R.color.link_error
             else -> R.color.link_idle
         }
+    setTextColor(context.getColor(color))
+}
+
+fun TextView.showGateway(
+    state: TransportState,
+    access: BluetoothAccess,
+    gateway: GatewayStatus,
+) {
+    isVisible = access == BluetoothAccess.READY && state is TransportState.Connected
+    if (!isVisible) return
+    val (label, color) =
+        when (gateway) {
+            GatewayStatus.UNKNOWN -> R.string.gateway_unknown to R.color.link_idle
+            GatewayStatus.ONLINE -> R.string.gateway_online to R.color.link_ready
+            GatewayStatus.OFFLINE -> R.string.gateway_offline to R.color.link_error
+        }
+    setText(label)
     setTextColor(context.getColor(color))
 }

@@ -94,6 +94,8 @@ class MainActivity : AppCompatActivity() {
                     .collect { (access, input) ->
                         currentAccess = access
                         binding.txtviewBtdevice.showBluetoothState(viewModel.state.value.transportState, access)
+                        val state = viewModel.state.value
+                        binding.gatewayState.showGateway(state.transportState, access, state.gateway)
                         if (input != InputMode.KEYENCE) return@collect
                         when (access) {
                             BluetoothAccess.DENIED -> {
@@ -173,8 +175,14 @@ class MainActivity : AppCompatActivity() {
             inputFeedback.setText(state.error ?: R.string.barcode_queued)
             inputFeedback.setTextColor(if (state.error == null) Color.rgb(24, 105, 64) else Color.rgb(164, 32, 32))
             txtviewBtdevice.showBluetoothState(state.transportState, currentAccess)
+            gatewayState.showGateway(state.transportState, currentAccess, state.gateway)
             mqttStatus.setText(if (state.mqttEnabled) R.string.mqtt_configured else R.string.mqtt_off)
-            pendingCount.text = state.pendingCount?.let { getString(R.string.pending_records, it) }
+            pendingCount.text =
+                if (state.pendingCountFailed) {
+                    getString(R.string.pending_unavailable)
+                } else {
+                    state.pendingCount?.let { getString(R.string.pending_records, it) }
+                }
         }
 
     private fun showPermissionMessage() {

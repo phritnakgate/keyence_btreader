@@ -13,16 +13,28 @@ data class MqttConfig(
     val qos: Int = 1,
     val keepAliveSeconds: Int = 60,
     val connectionTimeoutSeconds: Int = 10,
+    val readerId: String = "",
 ) {
-    val isConfigured: Boolean
-        get() =
-            host.isNotBlank() &&
-                port in 1..65535 &&
-                topic.isNotBlank() &&
-                '+' !in topic &&
-                '#' !in topic &&
-                '\u0000' !in topic &&
-                qos in 0..2 &&
-                keepAliveSeconds in 0..65535 &&
-                connectionTimeoutSeconds > 0
+    fun normalized() =
+        copy(
+            host = host.trim(),
+            topic = topic.trim(),
+            clientId = clientId.trim(),
+            readerId = readerId.trim(),
+        )
+}
+
+data class MqttCredentials(
+    val username: String = "",
+    val password: String = "",
+    val token: String = "",
+) {
+    override fun toString() = "MqttCredentials(redacted)"
+
+    fun forAuth(type: MqttAuthType) =
+        when (type) {
+            MqttAuthType.NONE -> MqttCredentials()
+            MqttAuthType.USERNAME_PASSWORD -> copy(token = "")
+            MqttAuthType.ACCESS_TOKEN -> MqttCredentials(token = token.trim())
+        }
 }

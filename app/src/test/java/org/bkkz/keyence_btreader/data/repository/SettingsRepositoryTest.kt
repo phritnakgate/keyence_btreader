@@ -9,14 +9,21 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.bkkz.keyence_btreader.data.model.AppSettings
 import org.bkkz.keyence_btreader.data.model.MqttConfig
+import org.bkkz.keyence_btreader.data.model.MqttCredentials
+import org.bkkz.keyence_btreader.data.security.CredentialCipher
 import org.bkkz.keyence_btreader.utils.InputMode
 import org.bkkz.keyence_btreader.utils.MqttAuthType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import javax.crypto.KeyGenerator
 
 class SettingsRepositoryTest {
+    private val key = KeyGenerator.getInstance("AES").generateKey()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -27,7 +34,7 @@ class SettingsRepositoryTest {
                 PreferenceDataStoreFactory.create(scope = CoroutineScope(coroutineContext + job)) {
                     folder.root.resolve("settings.preferences_pb")
                 }
-            block(SettingsRepository(store))
+            block(SettingsRepository(store, CredentialCipher { key }))
         } finally {
             job.cancelAndJoin()
         }
@@ -59,6 +66,7 @@ class SettingsRepositoryTest {
                     host = "broker.example",
                     port = 8883,
                     topic = "test/barcode",
+                    readerId = "C-01",
                     clientId = "reader-1",
                     authType = MqttAuthType.ACCESS_TOKEN,
                     useTls = true,
@@ -68,10 +76,59 @@ class SettingsRepositoryTest {
                 )
             withStore {
                 it.setInputMode(InputMode.MANUAL)
-                it.setMqttConfig(config)
+                it.setMqttConfig(config, MqttCredentials(token = "demo-token"))
                 assertEquals(AppSettings(InputMode.MANUAL, config), it.settings.first())
                 it.setInputMode(InputMode.KEYENCE)
             }
             withStore { assertEquals(AppSettings(InputMode.KEYENCE, config), it.settings.first()) }
+        }
+
+    @Test
+    fun onlyActiveCredentialsSurviveReopeningAndNoneClearsThem() =
+        runTest {
+            val all = MqttCredentials("demo-username", " password with spaces ", "demo-secret-token")
+            val config = MqttConfig(enabled = true, host = "broker.example", topic = "demo", readerId = " TEST-01 ")
+            withStore { it.setMqttConfig(config.copy(authType = MqttAuthType.USERNAME_PASSWORD), all) }
+            withStore {
+                assertEquals(all.copy(token = ""), it.loadCredentials())
+                assertEquals(
+                    "TEST-01",
+                    it.settings
+                        .first()
+                        .mqtt.readerId,
+                )
+                val disk =
+                    folder.root
+                        .resolve("settings.preferences_pb")
+                        .readBytes()
+                        .decodeToString()
+                assertFalse(disk.contains(all.username) || disk.contains(all.password))
+                it.setMqttConfig(config.copy(authType = MqttAuthType.ACCESS_TOKEN), all)
+            }
+            withStore {
+                assertEquals(MqttCredentials(token = all.token), it.loadCredentials())
+                assertFalse(
+                    folder.root
+                        .resolve("settings.preferences_pb")
+                        .readBytes()
+                        .decodeToString()
+                        .contains(all.token),
+                )
+                assertFalse(all.toString().contains(all.token))
+                it.setMqttConfig(config, all)
+            }
+            withStore { assertEquals(MqttCredentials(), it.loadCredentials()) }
+        }
+
+    @Test
+    fun invalidSaveDoesNotOverwriteExistingValues() =
+        runTest {
+            val config = MqttConfig(enabled = true, host = "broker.example", topic = "demo", readerId = "TEST-01")
+            withStore {
+                it.setMqttConfig(config)
+                val result = runCatching { it.setMqttConfig(config.copy(authType = MqttAuthType.ACCESS_TOKEN)) }
+                assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+                assertEquals(config, it.settings.first().mqtt)
+            }
         }
 }

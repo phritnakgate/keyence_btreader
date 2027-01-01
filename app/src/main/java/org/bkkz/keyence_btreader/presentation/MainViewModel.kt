@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
@@ -31,7 +32,16 @@ class MainViewModel(
             ConnectionStateRepository.bluetooth.collect { link -> ui.update { it.copy(transportState = link) } }
         }
         viewModelScope.launch {
-            repository.observePendingCount().distinctUntilChanged().collect { count -> ui.update { it.copy(pendingCount = count) } }
+            ConnectionStateRepository.gateway.collect { gateway -> ui.update { it.copy(gateway = gateway) } }
+        }
+        viewModelScope.launch {
+            repository
+                .observePendingCount()
+                .distinctUntilChanged()
+                .catch { error ->
+                    if (error !is android.database.sqlite.SQLiteException && error !is IOException) throw error
+                    ui.update { it.copy(pendingCount = null, pendingCountFailed = true) }
+                }.collect { count -> ui.update { it.copy(pendingCount = count, pendingCountFailed = false) } }
         }
         viewModelScope.launch {
             settings.settings

@@ -109,6 +109,12 @@
                     style="@style/StatusLine"
                     tools:text="Bluetooth disconnected" />
                 <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/gateway_state"
+                    style="@style/StatusLine"
+                    android:layout_marginTop="6dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:visibility="gone" />
+                <com.google.android.material.textview.MaterialTextView
                     android:id="@+id/mqtt_status"
                     style="@style/StatusLine"
                     android:layout_marginTop="6dp" />

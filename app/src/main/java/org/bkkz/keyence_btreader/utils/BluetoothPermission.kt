@@ -14,6 +14,9 @@ enum class BluetoothAccess {
 }
 
 object BluetoothPermission {
+    fun canScan(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+
     fun canConnect(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 

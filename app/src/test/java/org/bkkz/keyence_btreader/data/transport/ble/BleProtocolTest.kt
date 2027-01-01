@@ -29,4 +29,16 @@ class BleProtocolTest {
     @Test fun ignoreEmptyResponse() = assertNull(BleProtocol.decode(byteArrayOf()))
 
     @Test fun ignoreUnknownCommand() = assertNull(BleProtocol.decode("NACK:123".toByteArray()))
+
+    @Test fun gatewayNotificationsNeverReachTheDeliveryQueue() {
+        assertEquals(GatewayStatus.ONLINE, BleProtocol.decodeGateway("GW:1\r\n".toByteArray()))
+        assertEquals(GatewayStatus.OFFLINE, BleProtocol.decodeGateway("GW:0".toByteArray()))
+        for (frame in listOf("GW:0", "GW:1")) assertNull(BleProtocol.decode(frame.toByteArray()))
+    }
+
+    @Test fun ignoreMalformedOrUnrelatedGatewayFrames() {
+        for (frame in listOf("GW:", "GW:2", "GW:10", "GW:1\nACK:1", "ACK:1", "FAIL:1")) {
+            assertNull(BleProtocol.decodeGateway(frame.toByteArray()))
+        }
+    }
 }

@@ -34,10 +34,22 @@
                         style="@style/StatusLine"
                         android:layout_marginTop="8dp"
                         android:accessibilityLiveRegion="polite" />
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/gateway_state"
+                        style="@style/StatusLine"
+                        android:layout_marginTop="6dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/select_device"
                         style="@style/ConfigButton"
                         android:text="@string/select_btn" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/scan_devices"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/scan_devices" />
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/disconnect"
                         style="@style/Widget.Material3.Button.OutlinedButton"
@@ -74,6 +86,11 @@
                         style="@style/StatusLine"
                         android:layout_marginVertical="8dp"
                         android:text="@string/mqtt_notice" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/retry_load"
+                        style="@style/ConfigButton"
+                        android:visibility="gone"
+                        android:text="@string/retry_load" />
                     <LinearLayout
                         android:id="@+id/config_form"
                         android:layout_width="match_parent"
@@ -111,6 +128,15 @@
                                 style="@style/ConfigField"
                                 android:inputType="textNoSuggestions" />
                         </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/reader_id_layout"
+                            style="@style/ConfigInput"
+                            android:hint="@string/reader_id">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/reader_id"
+                                style="@style/ConfigField"
+                                android:inputType="textNoSuggestions" />
+                        </com.google.android.material.textfield.TextInputLayout>
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/tls"
                             style="@style/ConfigSwitch"
@@ -126,6 +152,44 @@
                                 android:id="@+id/auth"
                                 style="@style/ConfigField"
                                 android:inputType="none" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/mqtt_username_layout"
+                            style="@style/ConfigInput"
+                            android:visibility="gone"
+                            android:hint="@string/mqtt_username">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/mqtt_username"
+                                style="@style/ConfigField"
+                                android:importantForAutofill="no"
+                                android:saveEnabled="false"
+                                android:inputType="textNoSuggestions" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/mqtt_password_layout"
+                            style="@style/ConfigInput"
+                            android:visibility="gone"
+                            app:endIconMode="password_toggle"
+                            android:hint="@string/mqtt_password">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/mqtt_password"
+                                style="@style/ConfigField"
+                                android:importantForAutofill="no"
+                                android:saveEnabled="false"
+                                android:inputType="textPassword" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/device_token_layout"
+                            style="@style/ConfigInput"
+                            android:visibility="gone"
+                            app:endIconMode="password_toggle"
+                            android:hint="@string/device_token">
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/device_token"
+                                style="@style/ConfigField"
+                                android:importantForAutofill="no"
+                                android:saveEnabled="false"
+                                android:inputType="textPassword" />
                         </com.google.android.material.textfield.TextInputLayout>
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/toggle_advanced"

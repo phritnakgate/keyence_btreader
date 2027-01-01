@@ -35,7 +35,7 @@
     <string name="save_config">บันทึกการตั้งค่า</string>
     <string name="saved_config">บันทึกการตั้งค่า MQTT แล้ว</string>
     <string name="save_error">บันทึกไม่ได้ โปรดลองอีกครั้ง</string>
-    <string name="load_error">โหลดการตั้งค่าไม่ได้ โปรดเปิดหน้านี้ใหม่</string>
+    <string name="load_error">โหลดการตั้งค่าไม่ได้</string>
     <string name="invalid_host">ระบุชื่อโฮสต์หรือ IP โดยไม่ใส่โปรโตคอล พอร์ต หรือพาธ</string>
     <string name="invalid_topic">ระบุหัวข้อโดยไม่ใช้ +, # หรือการขึ้นบรรทัดใหม่</string>
     <string name="invalid_port">ระบุพอร์ต 1 ถึง 65535</string>
@@ -55,7 +55,7 @@
     <string name="mode_read_failed">อ่านโหมดไม่ได้ กำลังลองใหม่…</string>
     <string name="mode_save_failed">เปลี่ยนโหมดไม่ได้ โปรดลองอีกครั้ง</string>
     <string name="bt_permission_denied">ไม่สามารถใช้บลูทูธได้ รายการที่กรอกเองจะอยู่ในคิว</string>
-    <string name="bt_pair_first">กรุณาจับคู่อุปกรณ์บลูทูธก่อน</string>
+    <string name="bt_pair_first">ไม่มีอุปกรณ์ที่จับคู่ไว้ ลองค้นหาอุปกรณ์ BLE ใกล้เคียง</string>
     <string name="bt_connecting">กำลังเชื่อมต่อ…</string>
     <string name="bt_connected">เชื่อมต่อกับ %1$s แล้ว</string>
     <string name="bt_offline">ไม่ได้เชื่อมต่อบลูทูธ</string>
@@ -81,4 +81,26 @@
     <string name="export_failed">บันทึกไฟล์ CSV ไม่สำเร็จ</string>
     <string name="bt_needs_access">ยังไม่ได้รับสิทธิ์บลูทูธ เปิดการตั้งค่าเพื่อเชื่อมต่อ</string>
     <string name="service_start_failed">กรุณาเปิดแอปแล้วลองเริ่มเครื่องสแกนอีกครั้ง</string>
+    <string name="reader_id">รหัสเครื่องอ่าน</string>
+    <string name="mqtt_username">ชื่อผู้ใช้</string>
+    <string name="mqtt_password">รหัสผ่าน</string>
+    <string name="device_token">โทเคนอุปกรณ์</string>
+    <string name="invalid_reader_id">กรอกรหัสเครื่องอ่าน</string>
+    <string name="invalid_username">กรอกชื่อผู้ใช้</string>
+    <string name="invalid_password">กรอกรหัสผ่าน</string>
+    <string name="invalid_token">กรอกโทเคนอุปกรณ์</string>
+    <string name="invalid_qos">เลือก QoS 0, 1 หรือ 2</string>
+    <string name="credentials_unavailable">อ่านข้อมูลเข้าสู่ระบบเดิมไม่ได้ กรุณากรอกใหม่ก่อนบันทึก</string>
+    <string name="scan_devices">ค้นหาอุปกรณ์ BLE ใกล้เคียง</string>
+    <string name="scanning_devices">กำลังค้นหาอุปกรณ์ BLE…</string>
+    <string name="scan_empty">ไม่พบอุปกรณ์ BLE ที่รองรับ</string>
+    <string name="scan_failed">ค้นหาอุปกรณ์ BLE ไม่สำเร็จ ตรวจสอบบลูทูธแล้วลองอีกครั้ง</string>
+    <string name="gateway_unknown">ยังไม่ทราบสถานะเกตเวย์ LoRaWAN</string>
+    <string name="gateway_online">เกตเวย์ LoRaWAN ออนไลน์</string>
+    <string name="gateway_offline">เกตเวย์ LoRaWAN ออฟไลน์</string>
+    <string name="pending_unavailable">อ่านจำนวนรายการค้างส่งไม่ได้</string>
+    <string name="scanner_notification_title">เครื่องอ่านบาร์โค้ดทำงานอยู่</string>
+    <string name="scanner_notification_text">บริการบาร์โค้ดกำลังทำงาน</string>
+    <string name="scanner_channel">บริการบาร์โค้ด</string>
+    <string name="retry_load">ลองโหลดการตั้งค่าอีกครั้ง</string>
 </resources>

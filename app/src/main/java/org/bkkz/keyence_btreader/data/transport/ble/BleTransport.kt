@@ -31,6 +31,7 @@ import org.bkkz.keyence_btreader.utils.BluetoothPermission
 class BleTransport(
     context: Context,
     private val macAddress: String,
+    private val onGateway: (GatewayStatus) -> Unit = {},
 ) : BarcodeTransport {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -164,7 +165,12 @@ class BleTransport(
                 value: ByteArray,
             ) {
                 if (active !== gatt || characteristic.uuid != BleProtocol.TX_UUID) return
-                BleProtocol.decode(value)?.let { responses.trySend(it) }
+                val event = BleProtocol.decode(value)
+                if (event != null) {
+                    responses.trySend(event)
+                } else {
+                    BleProtocol.decodeGateway(value)?.let(onGateway)
+                }
             }
 
             override fun onCharacteristicWrite(
@@ -244,6 +250,7 @@ class BleTransport(
         writingId = null
         operation = null
         mtu = DEFAULT_MTU
+        onGateway(GatewayStatus.UNKNOWN)
         connection.value = state
         if (previous != null) {
             runCatching { previous.disconnect() }.onFailure { Log.w("BleTransport", "Disconnect failed", it) }

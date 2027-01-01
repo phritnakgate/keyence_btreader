@@ -76,8 +76,8 @@ class ScannerService : Service() {
         val notification: Notification =
             NotificationCompat
                 .Builder(this, channelId)
-                .setContentTitle("Scanner App Working")
-                .setContentText("Listening for Barcodes (BLE Mode)")
+                .setContentTitle(getString(R.string.scanner_notification_title))
+                .setContentText(getString(R.string.scanner_notification_text))
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build()
 
@@ -155,7 +155,7 @@ class ScannerService : Service() {
 
     private fun connectToDevice(macAddress: String) {
         disconnectDevice()
-        val next: BarcodeTransport = BleTransport(this, macAddress)
+        val next: BarcodeTransport = BleTransport(this, macAddress, ConnectionStateRepository::updateGateway)
         transport = next
         session =
             serviceScope.launch {
@@ -230,7 +230,7 @@ class ScannerService : Service() {
         val serviceChannel =
             NotificationChannel(
                 channelId,
-                "Scanner Service Background",
+                getString(R.string.scanner_channel),
                 NotificationManager.IMPORTANCE_LOW,
             )
         val manager = getSystemService(NotificationManager::class.java)

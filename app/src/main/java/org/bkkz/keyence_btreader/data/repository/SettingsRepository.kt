@@ -3,18 +3,26 @@ package org.bkkz.keyence_btreader.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.bkkz.keyence_btreader.data.model.AppSettings
 import org.bkkz.keyence_btreader.data.model.MqttConfig
+import org.bkkz.keyence_btreader.data.model.MqttConfigValidator
+import org.bkkz.keyence_btreader.data.model.MqttCredentials
+import org.bkkz.keyence_btreader.data.security.CredentialCipher
 import org.bkkz.keyence_btreader.utils.InputMode
 import org.bkkz.keyence_btreader.utils.MqttAuthType
 
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
+    private val cipher: CredentialCipher = CredentialCipher(),
 ) {
     val settings: Flow<AppSettings> =
         dataStore.data.map { preferences ->
@@ -25,6 +33,7 @@ class SettingsRepository(
                 mqtt =
                     MqttConfig(
                         enabled = preferences[MQTT_ENABLED] ?: defaults.enabled,
+                        readerId = preferences[MQTT_READER_ID].orEmpty(),
                         host = preferences[MQTT_HOST] ?: defaults.host,
                         port = preferences[MQTT_PORT] ?: defaults.port,
                         topic = preferences[MQTT_TOPIC] ?: defaults.topic,
@@ -44,19 +53,34 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setMqttConfig(config: MqttConfig) {
-        val normalized =
-            config.copy(
-                host = config.host.trim(),
-                topic = config.topic.trim(),
-                clientId = config.clientId.trim(),
-            )
+    // Scanner and main screen observers never need to decrypt credentials.
+    suspend fun loadCredentials(): MqttCredentials =
+        withContext(Dispatchers.IO) {
+            val preferences = dataStore.data.first()
 
-        require(!normalized.enabled || normalized.isConfigured) {
-            "Invalid MQTT configuration"
+            fun read(key: Preferences.Key<ByteArray>) = preferences[key]?.let { cipher.decrypt(key.name, it) }.orEmpty()
+
+            MqttCredentials(read(USERNAME), read(PASSWORD), read(TOKEN))
         }
 
+    suspend fun setMqttConfig(
+        config: MqttConfig,
+        credentials: MqttCredentials = MqttCredentials(),
+    ) {
+        require(MqttConfigValidator.errors(config, credentials).isEmpty()) { "Invalid MQTT configuration" }
+        val normalized = config.normalized()
+        val active = credentials.forAuth(config.authType)
+        val encrypted =
+            withContext(Dispatchers.IO) {
+                mapOf(USERNAME to active.username, PASSWORD to active.password, TOKEN to active.token)
+                    .mapValues { (key, value) -> if (value.isEmpty()) null else cipher.encrypt(key.name, value) }
+            }
+
         dataStore.edit { preferences ->
+            encrypted.forEach { (key, value) ->
+                if (value == null) preferences.remove(key) else preferences[key] = value
+            }
+            preferences[MQTT_READER_ID] = normalized.readerId
             preferences[MQTT_ENABLED] = normalized.enabled
             preferences[MQTT_HOST] = normalized.host
             preferences[MQTT_PORT] = normalized.port
@@ -73,6 +97,10 @@ class SettingsRepository(
     private companion object {
         val defaults = MqttConfig()
         val INPUT_MODE = stringPreferencesKey("input_mode")
+        val MQTT_READER_ID = stringPreferencesKey("mqtt_reader_id")
+        val USERNAME = byteArrayPreferencesKey("mqtt_username_encrypted")
+        val PASSWORD = byteArrayPreferencesKey("mqtt_password_encrypted")
+        val TOKEN = byteArrayPreferencesKey("mqtt_token_encrypted")
         val MQTT_ENABLED = booleanPreferencesKey("mqtt_enabled")
         val MQTT_HOST = stringPreferencesKey("mqtt_host")
         val MQTT_PORT = intPreferencesKey("mqtt_port")

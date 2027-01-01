@@ -3,7 +3,17 @@ package org.bkkz.keyence_btreader.data.transport.ble
 import org.bkkz.keyence_btreader.data.transport.TransportEvent
 import java.util.UUID
 
+enum class GatewayStatus { UNKNOWN, ONLINE, OFFLINE }
+
 object BleProtocol {
+    // Gateway notifications describe the link only. They never acknowledge a barcode.
+    fun decodeGateway(value: ByteArray): GatewayStatus? =
+        when (value.decodeToString().trim()) {
+            "GW:1" -> GatewayStatus.ONLINE
+            "GW:0" -> GatewayStatus.OFFLINE
+            else -> null
+        }
+
     val SERVICE_UUID: UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
     val RX_UUID: UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
     val TX_UUID: UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
