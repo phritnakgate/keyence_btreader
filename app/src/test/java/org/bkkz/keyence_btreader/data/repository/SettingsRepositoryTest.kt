@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.bkkz.keyence_btreader.data.model.AppSettings
@@ -39,6 +40,27 @@ class SettingsRepositoryTest {
             job.cancelAndJoin()
         }
     }
+
+    @Test
+    fun onlyMqttEditsChangeConnectionAndCredentialsStayBoundToTheirSnapshot() =
+        runTest {
+            withStore { repository ->
+                val config =
+                    MqttConfig(enabled = true, host = "test.invalid", topic = "test", readerId = "R", authType = MqttAuthType.ACCESS_TOKEN)
+                repository.setMqttConfig(config, MqttCredentials(token = "first"))
+                val seen = mutableListOf<MqttConnectionSettings>()
+                val observer = launch { repository.mqttConnections.collect { seen.add(it) } }
+                try {
+                    kotlinx.coroutines.yield()
+                    repository.setInputMode(InputMode.MANUAL)
+                    repository.setMqttConfig(config, MqttCredentials(token = "second"))
+                    kotlinx.coroutines.yield()
+                    assertEquals(listOf("first", "second"), seen.map { it.loadCredentials().token })
+                } finally {
+                    observer.cancelAndJoin()
+                }
+            }
+        }
 
     @Test
     fun freshInstallDefaultsToKeyence() =

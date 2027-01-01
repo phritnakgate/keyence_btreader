@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import org.bkkz.keyence_btreader.R
 import org.bkkz.keyence_btreader.data.local.AppDatabase
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
+import org.bkkz.keyence_btreader.data.repository.MqttStatus
 import org.bkkz.keyence_btreader.data.repository.SettingsRepository
 import org.bkkz.keyence_btreader.databinding.ActivityMainBinding
 import org.bkkz.keyence_btreader.presentation.log_screen.LogScreenActivity
@@ -176,7 +177,16 @@ class MainActivity : AppCompatActivity() {
             inputFeedback.setTextColor(if (state.error == null) Color.rgb(24, 105, 64) else Color.rgb(164, 32, 32))
             txtviewBtdevice.showBluetoothState(state.transportState, currentAccess)
             gatewayState.showGateway(state.transportState, currentAccess, state.gateway)
-            mqttStatus.setText(if (state.mqttEnabled) R.string.mqtt_configured else R.string.mqtt_off)
+            mqttStatus.setText(
+                when (state.mqtt) {
+                    MqttStatus.DISABLED -> R.string.mqtt_off
+                    MqttStatus.DISCONNECTED -> R.string.mqtt_disconnected
+                    MqttStatus.CONNECTING -> R.string.mqtt_connecting
+                    MqttStatus.CONNECTED -> R.string.mqtt_connected
+                    MqttStatus.RECONNECTING -> R.string.mqtt_reconnecting
+                    MqttStatus.ERROR -> R.string.mqtt_error
+                },
+            )
             pendingCount.text =
                 if (state.pendingCountFailed) {
                     getString(R.string.pending_unavailable)

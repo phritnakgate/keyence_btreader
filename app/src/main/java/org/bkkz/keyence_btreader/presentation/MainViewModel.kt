@@ -35,6 +35,9 @@ class MainViewModel(
             ConnectionStateRepository.gateway.collect { gateway -> ui.update { it.copy(gateway = gateway) } }
         }
         viewModelScope.launch {
+            ConnectionStateRepository.mqtt.collect { status -> ui.update { it.copy(mqtt = status) } }
+        }
+        viewModelScope.launch {
             repository
                 .observePendingCount()
                 .distinctUntilChanged()
@@ -45,19 +48,19 @@ class MainViewModel(
         }
         viewModelScope.launch {
             settings.settings
-                .map { it.inputMode to it.mqtt.enabled }
+                .map { it.inputMode }
                 .distinctUntilChanged()
                 .retryWhen { cause, _ ->
                     if (cause !is IOException) return@retryWhen false
                     ui.update { it.copy(error = R.string.mode_read_failed) }
                     delay(2000)
                     true
-                }.collect { (mode, enabled) ->
+                }.collect { mode ->
                     ui.update {
                         if (mode != it.inputMode || it.error == R.string.mode_read_failed) {
-                            it.copy(inputMode = mode, mqttEnabled = enabled, error = null, queued = false)
+                            it.copy(inputMode = mode, error = null, queued = false)
                         } else {
-                            it.copy(mqttEnabled = enabled)
+                            it
                         }
                     }
                 }

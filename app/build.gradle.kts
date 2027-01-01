@@ -68,10 +68,12 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     // ViewModel
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
     // Network Client
+    implementation(libs.gson)
     implementation(libs.hivemq.mqtt.client)
 
     testImplementation(libs.junit)

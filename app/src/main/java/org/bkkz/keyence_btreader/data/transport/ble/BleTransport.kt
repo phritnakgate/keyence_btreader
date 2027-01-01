@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
+import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
 import org.bkkz.keyence_btreader.data.transport.SendResult
 import org.bkkz.keyence_btreader.data.transport.TransportEvent
@@ -201,10 +202,7 @@ class BleTransport(
         connection.value = TransportState.Connected(name ?: macAddress)
     }
 
-    override suspend fun send(
-        recordId: Int,
-        barcode: String,
-    ): SendResult =
+    override suspend fun send(record: BarcodeLogRecord): SendResult =
         withContext(Dispatchers.Main.immediate) {
             val gatt = active ?: return@withContext SendResult.Unavailable
             val target = rx ?: return@withContext SendResult.Unavailable
@@ -213,7 +211,8 @@ class BleTransport(
                 fail("Bluetooth permission denied")
                 return@withContext SendResult.Unavailable
             }
-            val payload = BleProtocol.encode(recordId, barcode)
+            val recordId = record.id
+            val payload = BleProtocol.encode(recordId, record.barcode)
             // Preserve the original single write and let Android handle long writes.
             if (payload.size > 512) return@withContext SendResult.Failed("Frame exceeds GATT attribute limit")
             if (payload.size > mtu - 3) Log.d("BleTransport", "Long write requested for MTU $mtu")

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -25,27 +26,37 @@ class SettingsRepository(
     private val cipher: CredentialCipher = CredentialCipher(),
 ) {
     val settings: Flow<AppSettings> =
-        dataStore.data.map { preferences ->
-            val mode = InputMode.entries.firstOrNull { it.name == preferences[INPUT_MODE] }
-            val auth = MqttAuthType.entries.firstOrNull { it.name == preferences[MQTT_AUTH_TYPE] }
-            AppSettings(
-                inputMode = mode ?: InputMode.KEYENCE,
-                mqtt =
-                    MqttConfig(
-                        enabled = preferences[MQTT_ENABLED] ?: defaults.enabled,
-                        readerId = preferences[MQTT_READER_ID].orEmpty(),
-                        host = preferences[MQTT_HOST] ?: defaults.host,
-                        port = preferences[MQTT_PORT] ?: defaults.port,
-                        topic = preferences[MQTT_TOPIC] ?: defaults.topic,
-                        clientId = preferences[MQTT_CLIENT_ID] ?: defaults.clientId,
-                        authType = auth ?: defaults.authType,
-                        useTls = preferences[MQTT_USE_TLS] ?: defaults.useTls,
-                        qos = preferences[MQTT_QOS] ?: defaults.qos,
-                        keepAliveSeconds = preferences[MQTT_KEEP_ALIVE] ?: defaults.keepAliveSeconds,
-                        connectionTimeoutSeconds = preferences[MQTT_TIMEOUT] ?: defaults.connectionTimeoutSeconds,
-                    ),
-            )
-        }
+        dataStore.data.map(::readSettings)
+
+    // Bind credentials to the same DataStore snapshot as the broker, including token-only edits.
+    internal val mqttConnections =
+        dataStore.data
+            .distinctUntilChangedBy { it.toMutablePreferences().apply { remove(INPUT_MODE) } }
+            .map { snapshot ->
+                MqttConnectionSettings(readSettings(snapshot).mqtt) { loadCredentials(snapshot) }
+            }
+
+    private fun readSettings(preferences: Preferences): AppSettings {
+        val mode = InputMode.entries.firstOrNull { it.name == preferences[INPUT_MODE] }
+        val auth = MqttAuthType.entries.firstOrNull { it.name == preferences[MQTT_AUTH_TYPE] }
+        return AppSettings(
+            inputMode = mode ?: InputMode.KEYENCE,
+            mqtt =
+                MqttConfig(
+                    enabled = preferences[MQTT_ENABLED] ?: defaults.enabled,
+                    readerId = preferences[MQTT_READER_ID].orEmpty(),
+                    host = preferences[MQTT_HOST] ?: defaults.host,
+                    port = preferences[MQTT_PORT] ?: defaults.port,
+                    topic = preferences[MQTT_TOPIC] ?: defaults.topic,
+                    clientId = preferences[MQTT_CLIENT_ID] ?: defaults.clientId,
+                    authType = auth ?: defaults.authType,
+                    useTls = preferences[MQTT_USE_TLS] ?: defaults.useTls,
+                    qos = preferences[MQTT_QOS] ?: defaults.qos,
+                    keepAliveSeconds = preferences[MQTT_KEEP_ALIVE] ?: defaults.keepAliveSeconds,
+                    connectionTimeoutSeconds = preferences[MQTT_TIMEOUT] ?: defaults.connectionTimeoutSeconds,
+                ),
+        )
+    }
 
     suspend fun setInputMode(mode: InputMode) {
         dataStore.edit { preferences ->
@@ -54,10 +65,10 @@ class SettingsRepository(
     }
 
     // Scanner and main screen observers never need to decrypt credentials.
-    suspend fun loadCredentials(): MqttCredentials =
-        withContext(Dispatchers.IO) {
-            val preferences = dataStore.data.first()
+    suspend fun loadCredentials(): MqttCredentials = loadCredentials(dataStore.data.first())
 
+    private suspend fun loadCredentials(preferences: Preferences): MqttCredentials =
+        withContext(Dispatchers.IO) {
             fun read(key: Preferences.Key<ByteArray>) = preferences[key]?.let { cipher.decrypt(key.name, it) }.orEmpty()
 
             MqttCredentials(read(USERNAME), read(PASSWORD), read(TOKEN))
@@ -113,3 +124,8 @@ class SettingsRepository(
         val MQTT_TIMEOUT = intPreferencesKey("mqtt_timeout")
     }
 }
+
+internal class MqttConnectionSettings(
+    val config: MqttConfig,
+    val loadCredentials: suspend () -> MqttCredentials,
+)

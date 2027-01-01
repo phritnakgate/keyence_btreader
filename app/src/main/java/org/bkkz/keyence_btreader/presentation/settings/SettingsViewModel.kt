@@ -11,12 +11,13 @@ import org.bkkz.keyence_btreader.data.model.MqttConfigValidator
 import org.bkkz.keyence_btreader.data.model.MqttCredentials
 import org.bkkz.keyence_btreader.data.repository.ConnectionStateRepository
 import org.bkkz.keyence_btreader.data.repository.SettingsRepository
+import org.bkkz.keyence_btreader.data.transport.mqtt.MqttConnectionProbe
 import java.io.IOException
 
 class SettingsViewModel(
     private val settings: SettingsRepository,
 ) : ViewModel() {
-    enum class SaveState { LOADING, READY, SAVING, SAVED, LOAD_FAILED, SAVE_FAILED }
+    enum class SaveState { LOADING, READY, SAVING, TESTING, TEST_OK, TEST_FAILED, SAVED, LOAD_FAILED, SAVE_FAILED }
 
     val gateway = ConnectionStateRepository.gateway
     val bluetooth = ConnectionStateRepository.bluetooth
@@ -50,12 +51,27 @@ class SettingsViewModel(
         }
     }
 
+    fun testConnection(
+        value: MqttConfig,
+        credentials: MqttCredentials,
+    ): Set<MqttConfigValidator.Field> {
+        val config = value.copy(enabled = true)
+        val errors = MqttConfigValidator.errors(config, credentials)
+        if (errors.isNotEmpty() || status.value == SaveState.TESTING || status.value == SaveState.SAVING) return errors
+        status.value = SaveState.TESTING
+        viewModelScope.launch {
+            val connected = MqttConnectionProbe().test(config, credentials)
+            status.value = if (connected) SaveState.TEST_OK else SaveState.TEST_FAILED
+        }
+        return errors
+    }
+
     fun save(
         value: MqttConfig,
         credentials: MqttCredentials,
     ): Set<MqttConfigValidator.Field> {
         val errors = MqttConfigValidator.errors(value, credentials)
-        if (errors.isNotEmpty() || status.value == SaveState.SAVING) return errors
+        if (errors.isNotEmpty() || status.value == SaveState.SAVING || status.value == SaveState.TESTING) return errors
         status.value = SaveState.SAVING
         viewModelScope.launch {
             try {
@@ -74,6 +90,10 @@ class SettingsViewModel(
     }
 
     fun clearResult() {
-        if (status.value == SaveState.SAVED || status.value == SaveState.SAVE_FAILED) status.value = SaveState.READY
+        if (status.value in
+            setOf(SaveState.SAVED, SaveState.SAVE_FAILED, SaveState.TEST_OK, SaveState.TEST_FAILED)
+        ) {
+            status.value = SaveState.READY
+        }
     }
 }

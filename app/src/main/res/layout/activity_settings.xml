@@ -244,6 +244,10 @@
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
                         <com.google.android.material.button.MaterialButton
+                            android:id="@+id/test_connection"
+                            style="@style/ConfigButton"
+                            android:text="@string/mqtt_test" />
+                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/save_config"
                             style="@style/ConfigButton"
                             android:text="@string/save_config" />

@@ -135,7 +135,8 @@ class SettingsActivity : AppCompatActivity() {
             auth.setOnItemClickListener { _, _, index, _ -> showAuth(MqttAuthType.entries[index]) }
             qos.setSimpleItems(arrayOf("0", "1", "2"))
             toggleAdvanced.setOnClickListener { expand(!advanced.isVisible) }
-            saveConfig.setOnClickListener { validateAndSave() }
+            saveConfig.setOnClickListener { validateForm(test = false) }
+            testConnection.setOnClickListener { validateForm(test = true) }
             if (savedInstanceState?.getBoolean("formReady") == true) {
                 formReady = true
                 authType = MqttAuthType.valueOf(checkNotNull(savedInstanceState.getString("auth")))
@@ -232,7 +233,13 @@ class SettingsActivity : AppCompatActivity() {
             }
             showAuth(authType)
             configForm.isVisible = true
-            val editable = state != SaveState.SAVING
+            val editable = state != SaveState.SAVING && state != SaveState.TESTING
+            testConnection.isEnabled = editable
+            testConnection.setText(if (state == SaveState.TESTING) R.string.mqtt_testing else R.string.mqtt_test)
+            if (state == SaveState.TEST_OK || state == SaveState.TEST_FAILED) {
+                message(if (state == SaveState.TEST_OK) R.string.mqtt_test_ok else R.string.mqtt_test_failed)
+                model.clearResult()
+            }
             saveConfig.isEnabled = editable
             authLayout.isEnabled = editable
             mqttUsernameLayout.isEnabled = editable
@@ -267,7 +274,7 @@ class SettingsActivity : AppCompatActivity() {
             )
         }
 
-    private fun validateAndSave() =
+    private fun validateForm(test: Boolean) =
         with(binding) {
             val config =
                 MqttConfig(
@@ -283,7 +290,7 @@ class SettingsActivity : AppCompatActivity() {
                     keepAliveSeconds = keepAlive.text.toString().toIntOrNull() ?: -1,
                     connectionTimeoutSeconds = timeout.text.toString().toIntOrNull() ?: 0,
                 )
-            val errors = model.save(config, credentials())
+            val errors = if (test) model.testConnection(config, credentials()) else model.save(config, credentials())
             if (errors.any { it == Field.QOS || it == Field.KEEP_ALIVE || it == Field.TIMEOUT }) expand(true)
             var first: View? = null
 

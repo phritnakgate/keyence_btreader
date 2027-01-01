@@ -1,6 +1,7 @@
 package org.bkkz.keyence_btreader.presentation.state
 
 import androidx.annotation.StringRes
+import org.bkkz.keyence_btreader.data.repository.MqttStatus
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.GatewayStatus
 import org.bkkz.keyence_btreader.utils.InputMode
@@ -10,7 +11,7 @@ data class MainUiState(
     val gateway: GatewayStatus = GatewayStatus.UNKNOWN,
     val pendingCountFailed: Boolean = false,
     val pendingCount: Int? = null,
-    val mqttEnabled: Boolean = false,
+    val mqtt: MqttStatus = MqttStatus.DISABLED,
     val manualDraft: String = "",
     val lastScan: String = "",
     val transportState: TransportState = TransportState.Disconnected,

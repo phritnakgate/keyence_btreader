@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.bkkz.keyence_btreader.R
+import org.bkkz.keyence_btreader.ReaderApplication
 import org.bkkz.keyence_btreader.data.local.AppDatabase
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
 import org.bkkz.keyence_btreader.data.repository.ConnectionStateRepository
@@ -36,7 +37,6 @@ import org.bkkz.keyence_btreader.data.scanner.KeyenceScanner
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.BleTransport
-import org.bkkz.keyence_btreader.service.BarcodeQueueProcessor
 import org.bkkz.keyence_btreader.service.ScannerController
 import org.bkkz.keyence_btreader.utils.BluetoothPermission
 import org.bkkz.keyence_btreader.utils.InputMode
@@ -163,16 +163,7 @@ class ScannerService : Service() {
                 launch {
                     next.state.collect(ConnectionStateRepository::updateBluetooth)
                 }
-                BarcodeQueueProcessor(
-                    repository = repository,
-                    transport = next,
-                    onSendFailed = { reason ->
-                        Log.w("ScannerService", reason)
-                        Toast.makeText(this@ScannerService, R.string.bt_send_failed, Toast.LENGTH_SHORT).show()
-                    },
-                    onDeliveryFailed = { reason -> Log.w("ScannerService", reason) },
-                    onError = { error -> Log.e("ScannerService", "Queue operation failed", error) },
-                ).run()
+                (application as ReaderApplication).observeBluetooth(next)
             }
     }
 

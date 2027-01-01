@@ -5,8 +5,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.bkkz.keyence_btreader.data.transport.TransportState
 import org.bkkz.keyence_btreader.data.transport.ble.GatewayStatus
 
-/** The service owns the live connection. Never persist a connected state across process death. */
+enum class MqttStatus { DISABLED, DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, ERROR }
+
 object ConnectionStateRepository {
+    private val mqttState = MutableStateFlow(MqttStatus.DISABLED)
+    val mqtt = mqttState.asStateFlow()
+
+    fun updateMqtt(status: MqttStatus) {
+        mqttState.value = status
+    }
+
     private val bluetoothState = MutableStateFlow<TransportState>(TransportState.Disconnected)
     val bluetooth = bluetoothState.asStateFlow()
 

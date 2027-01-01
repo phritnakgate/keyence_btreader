@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.bkkz.keyence_btreader.data.local.BarcodeLogRecord
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
 import org.bkkz.keyence_btreader.data.repository.MemoryDao
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
@@ -26,9 +27,14 @@ class BarcodeQueueProcessorTest {
     private val link = TestLink()
     private val failures = mutableListOf<String>()
     private val errors = mutableListOf<Exception>()
-    private val processor = BarcodeQueueProcessor(BarcodeRepository(dao), link, { failures.add(it) }, { errors.add(it) })
+    private val processor =
+        BarcodeQueueProcessor(BarcodeRepository(dao), { _, reason -> failures.add(reason) }, { errors.add(it) }, { failures.add(it) })
 
-    private fun TestScope.start() = backgroundScope.launch { processor.run() }
+    private fun TestScope.start() =
+        backgroundScope.launch {
+            launch { processor.observeEvents(link) }
+            processor.run(link)
+        }
 
     @Test fun offlineRecordsWaitForConnectionAndRetryUntilAcknowledged() =
         runTest {
@@ -143,11 +149,9 @@ class BarcodeQueueProcessorTest {
             state.value = TransportState.Disconnected
         }
 
-        override suspend fun send(
-            recordId: Int,
-            barcode: String,
-        ): SendResult {
-            assertEquals("00$recordId", barcode)
+        override suspend fun send(record: BarcodeLogRecord): SendResult {
+            val recordId = record.id
+            assertEquals("00$recordId", record.barcode)
             sent.add(recordId)
             if (immediateAck) {
                 emit(TransportEvent.Acknowledged(recordId))
