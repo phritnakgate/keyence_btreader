@@ -1,5 +1,6 @@
 package org.bkkz.keyence_btreader.service
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,7 +29,7 @@ internal class MqttConnectionManager(
         MqttTransport(it.config, encoder = ThingsBoardPayloadEncoder, loadCredentials = it.loadCredentials)
     },
 ) {
-    // null selects BLE only when MQTT was explicitly disabled. Offline MQTT leaves Room pending.
+    // null selects the existing BLE connection. Cancel and join each sender before changing routes.
     suspend fun run(deliver: suspend (BarcodeTransport?) -> Unit = {}) {
         settings
             .retryWhen { cause, _ ->
@@ -46,23 +47,15 @@ internal class MqttConnectionManager(
                 network.collectLatest { route ->
                     if (route is NetworkState.Unavailable) {
                         report(MqttStatus.DISCONNECTED)
+                        // At startup the default network callback may still be in transit.
+                        if (!attempted) delay(500L)
+                        deliver(null)
                     } else {
                         val link = create(snapshot)
                         try {
-                            while (currentCoroutineContext().isActive) {
+                            maintain(link, deliver) {
                                 report(if (attempted) MqttStatus.RECONNECTING else MqttStatus.CONNECTING)
                                 attempted = true
-                                link.connect()
-                                if (link.state.value is TransportState.Connected) {
-                                    report(MqttStatus.CONNECTED)
-                                    coroutineScope {
-                                        val sender = launch { deliver(link) }
-                                        link.state.first { it !is TransportState.Connected }
-                                        sender.cancelAndJoin()
-                                    }
-                                }
-                                report(MqttStatus.ERROR)
-                                delay(5.seconds)
                             }
                         } finally {
                             link.disconnect()
@@ -71,5 +64,28 @@ internal class MqttConnectionManager(
                     }
                 }
             }
+    }
+
+    private suspend fun maintain(
+        link: BarcodeTransport,
+        deliver: suspend (BarcodeTransport?) -> Unit,
+        connecting: () -> Unit,
+    ) = coroutineScope {
+        var fallback: Job? = null
+        while (currentCoroutineContext().isActive) {
+            connecting()
+            link.connect()
+            if (link.state.value is TransportState.Connected) {
+                fallback?.cancelAndJoin()
+                fallback = null
+                report(MqttStatus.CONNECTED)
+                val sender = launch { deliver(link) }
+                link.state.first { it !is TransportState.Connected }
+                sender.cancelAndJoin()
+            }
+            report(MqttStatus.ERROR)
+            if (fallback == null) fallback = launch { deliver(null) }
+            delay(5.seconds)
+        }
     }
 }

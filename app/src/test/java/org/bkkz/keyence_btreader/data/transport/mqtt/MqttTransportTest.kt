@@ -54,7 +54,7 @@ class MqttTransportTest {
         runTest {
             val link = transport(config.copy(qos = 0))
             link.connect()
-            assertEquals(SendResult.Unknown, link.send(BarcodeLogRecord(1, "TEST", 0, 1000L)))
+            assertEquals(SendResult.SentUnconfirmed, link.send(BarcodeLogRecord(1, "TEST", 0, 1000L)))
         }
 
     @Test fun timeoutAfterPublishIsUncertain() =
@@ -62,6 +62,8 @@ class MqttTransportTest {
             val link = transport { publishAction = { awaitCancellation() } }
             link.connect()
             assertEquals(SendResult.Unknown, link.send(BarcodeLogRecord(1, "TEST", 0, 1000L)))
+            assertTrue(sessions.single().closed)
+            assertTrue(link.state.value is TransportState.Error)
         }
 
     @Test fun connectionTimeoutClosesSession() =

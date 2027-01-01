@@ -19,6 +19,7 @@ internal val MIGRATION_1_2 =
                 "UPDATE BarcodeLog SET deliveryState = 'AWAITING_ACK', nextRetryAt = ? WHERE status = 1",
                 arrayOf<Any>(System.currentTimeMillis() + 30_000L),
             )
+            db.execSQL("UPDATE BarcodeLog SET inFlightUntil = nextRetryAt WHERE status = 1")
             db.execSQL("UPDATE BarcodeLog SET deliveryState = 'DELIVERED' WHERE status = 2")
         }
     }

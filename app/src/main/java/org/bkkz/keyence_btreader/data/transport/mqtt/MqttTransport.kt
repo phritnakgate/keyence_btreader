@@ -41,7 +41,7 @@ class MqttTransport internal constructor(
 
     override val type = TransportType.MQTT
     override val readerId = this.config.readerId
-    override val supportsConfirmation = this.config.qos > 0
+    override val sendTimeoutMs = timeoutMs
     override val state = mutableState.asStateFlow()
 
     // The publish future returns the broker outcome directly. There is no separate application ACK.
@@ -97,11 +97,20 @@ class MqttTransport internal constructor(
         return try {
             val completed = withTimeoutOrNull(timeoutMs) { session.publish(payload) }
             // QoS 1/2 complete on PUBACK/PUBCOMP. QoS 0 has no broker acknowledgement.
-            if (completed != null && config.qos > 0) SendResult.Confirmed else SendResult.Unknown
+            when {
+                completed == null -> {
+                    finish(session, TransportState.Error("MQTT publish timed out"))
+                    SendResult.Unknown
+                }
+                config.qos == 0 -> SendResult.SentUnconfirmed
+                else -> SendResult.Confirmed
+            }
         } catch (cancelled: CancellationException) {
             currentCoroutineContext().ensureActive()
+            finish(session, TransportState.Error("MQTT publish cancelled"))
             SendResult.Unknown
         } catch (_: Exception) {
+            finish(session, TransportState.Error("MQTT publish failed"))
             SendResult.Unknown
         }
     }

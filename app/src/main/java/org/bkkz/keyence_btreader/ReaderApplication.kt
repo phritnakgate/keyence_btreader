@@ -19,6 +19,7 @@ import org.bkkz.keyence_btreader.data.network.NetworkMonitor
 import org.bkkz.keyence_btreader.data.network.NetworkState
 import org.bkkz.keyence_btreader.data.repository.BarcodeRepository
 import org.bkkz.keyence_btreader.data.repository.ConnectionStateRepository
+import org.bkkz.keyence_btreader.data.repository.MqttStatus
 import org.bkkz.keyence_btreader.data.repository.SettingsRepository
 import org.bkkz.keyence_btreader.data.transport.BarcodeTransport
 import org.bkkz.keyence_btreader.data.transport.TransportType
@@ -46,11 +47,11 @@ class ReaderApplication : Application() {
         val process = ProcessLifecycleOwner.get()
         val monitor = NetworkMonitor(this)
         // MQTT follows foreground visibility. An existing BLE foreground service keeps its lifecycle.
-        val network =
+        val visible =
             process.lifecycle.currentStateFlow
                 .map { it.isAtLeast(Lifecycle.State.STARTED) }
                 .distinctUntilChanged()
-                .flatMapLatest { visible -> if (visible) monitor.state else flowOf(NetworkState.Unavailable) }
+        val network = visible.flatMapLatest { if (it) monitor.state else flowOf(NetworkState.Unavailable) }
         val manager =
             MqttConnectionManager(
                 SettingsRepository(settingsDataStore).mqttConnections,
@@ -62,7 +63,15 @@ class ReaderApplication : Application() {
                 if (mqtt != null) {
                     queue.run(mqtt)
                 } else {
-                    bluetooth.collectLatest { ble -> if (ble != null) queue.run(ble) }
+                    // A lifecycle pause is not broker failure. Preserve the existing BLE-only service.
+                    val enabled = if (ConnectionStateRepository.mqtt.value == MqttStatus.DISABLED) flowOf(true) else visible
+                    enabled.collectLatest { active ->
+                        if (active) {
+                            bluetooth.collectLatest { ble ->
+                                if (ble != null) queue.runBle(ble, ConnectionStateRepository.gateway)
+                            }
+                        }
+                    }
                 }
             }
         }

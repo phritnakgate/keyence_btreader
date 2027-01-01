@@ -43,6 +43,8 @@ class MqttDeliveryTest {
     private var stall = false
     private var bleSelections = 0
     private val bleWrites = mutableListOf<Int>()
+    private var bleReady = true
+    private var brokerReady = true
     private val ble =
         object : BarcodeTransport {
             override val type = TransportType.BLE
@@ -62,7 +64,7 @@ class MqttDeliveryTest {
         MqttConnectionManager(settings, network, {}) { current ->
             MqttTransport(current.config, ThingsBoardPayloadEncoder, current.loadCredentials) { _, _ ->
                 object : MqttSession {
-                    override suspend fun connect(credentials: MqttCredentials) = Unit
+                    override suspend fun connect(credentials: MqttCredentials) = check(brokerReady)
 
                     override suspend fun publish(payload: ByteArray) {
                         messages.add(payload.decodeToString())
@@ -78,12 +80,13 @@ class MqttDeliveryTest {
         val queue = BarcodeQueueProcessor(repository, { _, reason -> error(reason) }, { throw it }, now = now)
         manager.run {
             if (it == null) bleSelections++
-            queue.run(it ?: ble)
+            if (it != null || bleReady) queue.run(it ?: ble)
         }
     }
 
     @Test fun offlineToConnectedPublishesStoredScanOnceWithoutBluetooth() =
         runTest {
+            bleReady = false
             val barcode = "00:ทดสอบ\n\"A\"\\B"
             repository.saveBarcode(barcode)
             val timestamp = repository.getPendingRecord(1)!!.scannedTimeStamp
@@ -102,7 +105,7 @@ class MqttDeliveryTest {
             assertEquals(barcode, values.get("barcode_data").asString)
             assertEquals("C-01", values.get("reader_id").asString)
             assertEquals("C-01-000001", values.get("msg_id").asString)
-            assertEquals(0, bleSelections)
+            assertEquals(1, bleSelections)
             job.cancelAndJoin()
         }
 
@@ -161,6 +164,62 @@ class MqttDeliveryTest {
             job.cancelAndJoin()
         }
 
+    @Test fun brokerFailureOnAvailableNetworkUsesBleThenRecoversWithoutResendingAwaitingRow() =
+        runTest {
+            brokerReady = false
+            network.value = NetworkState.Available(1)
+            repository.saveBarcode("A")
+            repository.saveBarcode("B")
+            val job = launch { runDelivery { testScheduler.currentTime } }
+            advanceTimeBy(4000)
+            assertEquals(listOf(1), bleWrites)
+            assertTrue(messages.isEmpty())
+            brokerReady = true
+            advanceTimeBy(1001)
+            assertEquals(1, dao.status(1))
+            assertEquals(2, dao.status(2))
+            assertTrue(messages.single().contains("C-01-000002"))
+            repository.acknowledge(1)
+            repository.acknowledge(1)
+            advanceTimeBy(60000)
+            assertEquals(2, dao.status(1))
+            assertEquals(1, messages.size)
+            job.cancelAndJoin()
+        }
+
+    @Test fun offlineWithBleUsesFallbackAndMqttWinsAfterHandover() =
+        runTest {
+            repository.saveBarcode("A")
+            val job = launch { runDelivery { testScheduler.currentTime } }
+            advanceTimeBy(1000)
+            assertEquals(listOf(1), bleWrites)
+            network.value = NetworkState.Available(2)
+            runCurrent()
+            repository.saveBarcode("B")
+            runCurrent()
+            assertEquals(1, messages.size)
+            assertEquals(2, dao.status(2))
+            assertEquals(listOf(1), bleWrites)
+            job.cancelAndJoin()
+        }
+
+    @Test fun qosZeroTimeoutIsNotSuccessAndCannotImmediatelyFailOver() =
+        runTest {
+            stall = true
+            settings.value = snapshot(config.copy(qos = 0))
+            network.value = NetworkState.Available(1)
+            repository.saveBarcode("A")
+            val job = launch { runDelivery { testScheduler.currentTime } }
+            advanceTimeBy(2000)
+            assertEquals("UNKNOWN", dao.getRecordById(1).deliveryState)
+            network.value = NetworkState.Unavailable
+            advanceTimeBy(28000)
+            assertTrue(bleWrites.isEmpty())
+            advanceTimeBy(1001)
+            assertEquals(listOf(1), bleWrites)
+            job.cancelAndJoin()
+        }
+
     @Test fun qosZeroDoesNotFloodOrClaimBrokerAck() =
         runTest {
             repository.saveBarcode("DUMMY")
@@ -169,7 +228,9 @@ class MqttDeliveryTest {
             val job = launch { runDelivery { testScheduler.currentTime } }
             advanceTimeBy(60000)
             assertEquals(1, messages.size)
-            assertEquals(0, dao.status(1))
+            assertEquals(2, dao.status(1))
+            assertEquals("SENT_UNCONFIRMED", dao.getRecordById(1).deliveryState)
+            assertEquals(null, dao.getRecordById(1).reachedGatewayTimestamp)
             job.cancelAndJoin()
         }
 }

@@ -4,6 +4,9 @@ sealed interface SendResult {
     /** Delivery has already been acknowledged by the destination. */
     data object Confirmed : SendResult
 
+    /** QoS 0 completed locally. No broker receipt exists. */
+    data object SentUnconfirmed : SendResult
+
     /** The transport accepted the send. Watch BarcodeTransport.events for the outcome. */
     data object AwaitingAck : SendResult
 

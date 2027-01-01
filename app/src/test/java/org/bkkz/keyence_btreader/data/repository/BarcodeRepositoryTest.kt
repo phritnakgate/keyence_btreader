@@ -49,7 +49,10 @@ class BarcodeRepositoryTest {
         runTest {
             repository.saveBarcode("A")
             repository.saveBarcode("B")
-            repository.markAsSent(2)
+            val first = repository.claimNext(TransportType.MQTT, "A", 0, 1)!!
+            val second = repository.claimNext(TransportType.BLE, null, 0, 1)!!
+            repository.reschedule(first, "READY", 0, null, null)
+            repository.reschedule(second, "AWAITING_ACK", 1, 1, null)
             repository.saveBarcode("C")
             repository.acknowledge(3)
             repository.clearLogs()
@@ -64,12 +67,13 @@ class BarcodeRepositoryTest {
             val writer = BarcodeRepository(dao)
             writer.saveBarcode("A", "OLD")
             writer.saveBarcode("B")
-            writer.prepareAttempt(2, TransportType.BLE, null)
+            writer.claimNext(TransportType.MQTT, "NEW", 0, 100)
+            writer.claimNext(TransportType.BLE, null, 10, 10)
             assertNull(writer.getPendingRecord(2)!!.readerIdSnapshot)
-            writer.prepareAttempt(2, TransportType.MQTT, "FIRST")
+            writer.claimNext(TransportType.MQTT, "FIRST", 20, 80)
             val restarted = BarcodeRepository(dao)
             for ((id, expected) in listOf(1 to "OLD", 2 to "FIRST")) {
-                val row = restarted.prepareAttempt(id, TransportType.MQTT, "NEW")!!
+                val row = restarted.claimNext(TransportType.MQTT, "NEW", 100, 100)!!
                 assertEquals("MQTT", row.deliveryTransport)
                 val payload = ThingsBoardPayloadEncoder.encode(row, "NEW").decodeToString()
                 assertTrue(payload.contains("\"reader_id\":\"$expected\""))

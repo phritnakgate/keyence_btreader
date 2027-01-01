@@ -30,26 +30,33 @@ class BarcodeRepository(
 
     suspend fun getPendingRecords(): List<BarcodeLogRecord> = dao.getPendingRecords(System.currentTimeMillis())
 
-    suspend fun prepareAttempt(
-        id: Int,
+    fun observeNextAttempt(ble: Boolean) = dao.observeNextAttempt(ble)
+
+    suspend fun claimNext(
         transport: TransportType,
         readerId: String?,
-    ): BarcodeLogRecord? {
-        val updated = dao.recordAttempt(id, transport.name, readerId, System.currentTimeMillis())
-        return if (updated == 1) dao.getPendingRecordById(id) else null
+        now: Long,
+        leaseMs: Long,
+    ): BarcodeLogRecord? = dao.claimNext(transport.name, readerId, now, now + leaseMs)
+
+    suspend fun reschedule(
+        row: BarcodeLogRecord,
+        state: String,
+        retryAt: Long,
+        holdUntil: Long?,
+        error: String?,
+    ) {
+        dao.reschedule(row.id, requireNotNull(row.lastAttemptAt), row.deliveryState, state, retryAt, holdUntil, error)
     }
 
     suspend fun getPendingRecord(id: Int): BarcodeLogRecord? = dao.getPendingRecordById(id)
 
-    suspend fun markAsSent(id: Int) {
-        dao.markAsSent(id)
+    suspend fun acknowledge(id: Int) {
+        dao.complete(id, "DELIVERED", System.currentTimeMillis())
     }
 
-    suspend fun acknowledge(id: Int) {
-        dao.markAsAcknowledged(
-            id = id,
-            timestamp = System.currentTimeMillis(),
-        )
+    suspend fun sentUnconfirmed(id: Int) {
+        dao.complete(id, "SENT_UNCONFIRMED", null)
     }
 
     suspend fun getRecordsForCsv(
